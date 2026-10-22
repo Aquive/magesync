@@ -174,6 +174,7 @@ HELP);
             Helper::formatMemory($result['size']),
         ], $results));
         $io->definitionList(
+            ['Host' => sprintf('%s (%s)', $host->name, $host->ssh . ($host->port !== null ? ':' . $host->port : ''))],
             ['Snapshot' => $snapshot],
             ['Deployed commit' => $revision?->commit !== null ? trim($revision->commit . ' ' . $revision->subject) : 'unknown'],
             ['Duration' => sprintf('%.1f s', $manifest['duration_seconds'])],

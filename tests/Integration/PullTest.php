@@ -106,6 +106,7 @@ class PullTest extends TestCase
         $this->assertSame($this->commit, $manifest['revision']['commit']);
         $this->assertSame('Log the checkout address flow', $manifest['revision']['subject'], 'from the repository Deployer keeps');
         $this->assertStringContainsString('Log the checkout address flow', $tester->getDisplay());
+        $this->assertMatchesRegularExpression('/Host\s+production \(app@shop\.example\)/', $tester->getDisplay());
         $this->assertStringEndsWith('/shop/releases/7', $manifest['revision']['release_path']);
         $this->assertSame(['ok', 'ok', 'missing'], array_column($manifest['sources'], 'status'), 'a missing file is reported, not fatal');
         $this->assertCount(4, $manifest['files']);
