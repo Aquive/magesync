@@ -1,0 +1,89 @@
+<?php declare(strict_types=1);
+
+namespace Magesync\Tests\Unit;
+
+use Magesync\Config\ConfigException;
+use Magesync\Config\ConfigLoader;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+class ConfigLoaderTest extends TestCase
+{
+    private const VALID = [
+        'hosts' => ['production' => ['ssh' => 'app@shop.hypernode.io', 'app_path' => '~/shop_production/current']],
+        'logs' => ['presets' => ['magento', 'hypernode-nginx'], 'files' => ['var/log/debug.log']],
+    ];
+
+    public function testReadsAValidConfigWithDefaults(): void
+    {
+        $config = (new ConfigLoader())->fromArray(self::VALID, '/project');
+
+        $this->assertSame('app@shop.hypernode.io', $config->host('production')->ssh);
+        $this->assertSame('~/shop_production/current', $config->host('production')->appPath);
+        $this->assertSame(['magento', 'hypernode-nginx'], $config->presets);
+        $this->assertSame(['var/log/debug.log'], $config->files);
+        $this->assertSame('magesync', $config->dest);
+        $this->assertSame(10, $config->keep);
+        $this->assertSame('/project/magesync', $config->destDir());
+    }
+
+    public function testFindsTheConfigInAParentDirectory(): void
+    {
+        $root = sys_get_temp_dir() . '/magesync-find-' . uniqid();
+        mkdir($root . '/app/code', 0777, true);
+        file_put_contents($root . '/.magesync.yml', "hosts:\n  production:\n    ssh: app@shop.example\n    app_path: /data/web/magento2\n");
+
+        $config = (new ConfigLoader())->loadFrom($root . '/app/code');
+
+        $this->assertSame(realpath($root), $config->rootDir);
+        $this->assertSame('/data/web/magento2', $config->host('production')->appPath);
+    }
+
+    public static function invalidProvider(): array
+    {
+        $host = fn (array $override) => ['hosts' => ['production' => $override + ['ssh' => 'app@shop.example', 'app_path' => '/data/web/magento2']]];
+
+        return [
+            'no hosts' => [['logs' => ['presets' => ['magento']]], 'hosts must list at least one host'],
+            'unknown top key' => [$host([]) + ['post_import' => ['rm -rf /']], 'unknown key "post_import"'],
+            'unknown host key' => [$host(['command' => 'id']), 'unknown key "command"'],
+            'ssh option injection' => [$host(['ssh' => '-oProxyCommand=id']), 'ssh must be user@host'],
+            'ssh with a space' => [$host(['ssh' => 'app@shop.example id']), 'ssh must be user@host'],
+            'command in app path' => [$host(['app_path' => '/data; rm -rf ~']), 'app_path must be a path'],
+            'command substitution in app path' => [$host(['app_path' => '/data/$(id)']), 'app_path must be a path'],
+            'parent directory in app path' => [$host(['app_path' => '/data/../etc']), 'app_path must be a path'],
+            'port out of range' => [$host(['port' => 70000]), 'port must be a number'],
+            'dest outside the project' => [$host([]) + ['dest' => '../elsewhere'], 'dest must be a directory inside the project'],
+            'absolute dest' => [$host([]) + ['dest' => '/tmp/logs'], 'dest must be a directory inside the project'],
+            'wildcard in a file' => [$host([]) + ['logs' => ['files' => ['var/log/*.log']]], 'logs.files must be a list of paths'],
+            'invalid preset name' => [$host([]) + ['logs' => ['presets' => ['Magento 2']]], 'logs.presets must be a list of preset names'],
+            'keep zero' => [$host([]) + ['keep' => 0], 'keep must be a number'],
+        ];
+    }
+
+    #[DataProvider('invalidProvider')]
+    public function testRejectsAnInvalidConfig(array $data, string $message): void
+    {
+        $this->expectException(ConfigException::class);
+        $this->expectExceptionMessage($message);
+
+        (new ConfigLoader())->fromArray($data, '/project');
+    }
+
+    public function testDoesNotCreateObjectsFromYaml(): void
+    {
+        $file = sys_get_temp_dir() . '/magesync-yaml-' . uniqid() . '.yml';
+        file_put_contents($file, "hosts: !php/object 'O:8:\"stdClass\":0:{}'\n");
+
+        $this->expectException(ConfigException::class);
+
+        (new ConfigLoader())->load($file);
+    }
+
+    public function testNamesAnUnknownHost(): void
+    {
+        $this->expectExceptionMessage('Unknown host "acceptance". Hosts in .magesync.yml: production');
+
+        (new ConfigLoader())->fromArray(self::VALID, '/project')->host('acceptance');
+    }
+}

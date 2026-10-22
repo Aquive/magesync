@@ -1,0 +1,13 @@
+#!/bin/bash
+# Stands in for ssh in the tests: skips the ssh options and the host, then runs the remote command locally in
+# $FAKE_REMOTE_HOME, the home directory of the "server". rsync talks to its server side through it like through ssh.
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -p|-o|-l|-i|-F) shift 2 ;;
+        -*) shift ;;
+        *) break ;;
+    esac
+done
+shift
+cd "$FAKE_REMOTE_HOME" || exit 255
+exec /bin/sh -c "$*"

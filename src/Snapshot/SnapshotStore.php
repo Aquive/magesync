@@ -1,0 +1,160 @@
+<?php declare(strict_types=1);
+
+namespace Magesync\Snapshot;
+
+use FilesystemIterator;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+
+/**
+ * The snapshots of one host: <dest>/<kind>/<host>/<timestamp>. A pull writes to <timestamp>.partial and renames it
+ * when done, so an interrupted pull never looks like a complete snapshot.
+ */
+final class SnapshotStore
+{
+    public const MANIFEST = 'manifest.json';
+    private const PARTIAL = '.partial';
+    private const NAME = '/^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}$/';
+
+    public function __construct(private readonly string $dir)
+    {
+    }
+
+    public function dir(): string
+    {
+        return $this->dir;
+    }
+
+    public function startPartial(\DateTimeImmutable $time): string
+    {
+        $name = $time->format('Y-m-d\TH-i-s');
+        $partial = $this->dir . '/' . $name . self::PARTIAL;
+
+        if (is_dir($this->dir . '/' . $name) || is_dir($partial)) {
+            throw new \RuntimeException(sprintf('Snapshot %s already exists, try again in a second', $name));
+        }
+
+        mkdir($partial, 0700, true);
+
+        return $partial;
+    }
+
+    public function finish(string $partial): string
+    {
+        $final = substr($partial, 0, -strlen(self::PARTIAL));
+        rename($partial, $final);
+
+        return $final;
+    }
+
+    public function discard(string $partial): void
+    {
+        $this->remove($partial);
+    }
+
+    /**
+     * Complete snapshots, newest first.
+     *
+     * @return Snapshot[]
+     */
+    public function all(): array
+    {
+        if (!is_dir($this->dir)) {
+            return [];
+        }
+
+        $names = array_filter(scandir($this->dir) ?: [], fn ($name) => preg_match(self::NAME, $name) === 1
+            && is_dir($this->dir . '/' . $name));
+        rsort($names);
+
+        return array_map(function (string $name) {
+            $dir = $this->dir . '/' . $name;
+            $manifest = is_file($dir . '/' . self::MANIFEST)
+                ? json_decode((string) file_get_contents($dir . '/' . self::MANIFEST), true)
+                : null;
+
+            return new Snapshot($name, $dir, is_array($manifest) ? $manifest : null);
+        }, array_values($names));
+    }
+
+    public function latest(): ?Snapshot
+    {
+        return $this->all()[0] ?? null;
+    }
+
+    /**
+     * The snapshots that prune($keep) removes: all but the newest $keep, and partial snapshots of interrupted pulls.
+     *
+     * @return array<string, string> Name => directory
+     */
+    public function prunable(int $keep): array
+    {
+        $result = [];
+
+        foreach (array_slice($this->all(), $keep) as $snapshot) {
+            $result[$snapshot->name] = $snapshot->dir;
+        }
+        foreach (glob($this->dir . '/*' . self::PARTIAL, GLOB_ONLYDIR) ?: [] as $partial) {
+            $result[basename($partial)] = $partial;
+        }
+
+        return $result;
+    }
+
+    /**
+     * @return string[] The names of the removed snapshots
+     */
+    public function prune(int $keep): array
+    {
+        $prunable = $this->prunable($keep);
+        foreach ($prunable as $dir) {
+            $this->remove($dir);
+        }
+
+        return array_keys($prunable);
+    }
+
+    /**
+     * @return array<int, array{path: string, size: int, mtime: int}>
+     */
+    public static function files(string $dir): array
+    {
+        if (!is_dir($dir)) {
+            return [];
+        }
+
+        $files = [];
+        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS));
+        foreach ($iterator as $file) {
+            if ($file->isFile() && $file->getFilename() !== self::MANIFEST) {
+                $files[] = [
+                    'path' => substr($file->getPathname(), strlen(rtrim($dir, '/')) + 1),
+                    'size' => $file->getSize(),
+                    'mtime' => $file->getMTime(),
+                ];
+            }
+        }
+        usort($files, fn ($a, $b) => strcmp($a['path'], $b['path']));
+
+        return $files;
+    }
+
+    private function remove(string $dir): void
+    {
+        // Only ever remove inside this store
+        $real = realpath($dir);
+        $base = realpath($this->dir);
+        if ($real === false || $base === false || !str_starts_with($real, $base . '/')) {
+            return;
+        }
+
+        $iterator = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($real, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::CHILD_FIRST
+        );
+        foreach ($iterator as $file) {
+            $file->isDir() && !$file->isLink() ? rmdir($file->getPathname()) : unlink($file->getPathname());
+        }
+        rmdir($real);
+    }
+}

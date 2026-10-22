@@ -1,0 +1,11 @@
+#!/usr/bin/env php
+<?php declare(strict_types=1);
+
+if (PHP_VERSION_ID < 80100) {
+    fwrite(STDERR, "magesync needs PHP 8.1 or newer, this is PHP " . PHP_VERSION . "\n");
+    exit(1);
+}
+
+require __DIR__ . '/../vendor/autoload.php';
+
+exit((new Magesync\Application())->run());
