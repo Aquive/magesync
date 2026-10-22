@@ -8,8 +8,11 @@ use Magesync\Remote\Ssh;
 
 /**
  * The rsync command for one source. Only options that both rsync and the openrsync of macOS know are used.
- * With --link-dest, a file that did not change since the previous snapshot becomes a hard link to it, and a log that
- * grew is transferred as a delta: a snapshot costs only what changed.
+ *
+ * The target directory already holds hard links to the files of the previous snapshot (SnapshotStore::linkFiles()).
+ * rsync leaves an unchanged file as it is, transfers only the new part of a grown log, and with --delete removes what
+ * is gone from the server. --link-dest would be simpler, but the openrsync of macOS does not use it as the basis for a
+ * delta, so every grown log would be transferred in full.
  */
 final class RsyncCommand
 {
@@ -28,12 +31,13 @@ final class RsyncCommand
      * @param string|null $filesFrom A local file with the paths to pull, relative to baseDir() (see ChangedFiles)
      * @return string[]
      */
-    public function build(Host $host, Source $source, string $targetDir, ?string $linkDest, ?string $filesFrom = null): array
+    public function build(Host $host, Source $source, string $targetDir, ?string $filesFrom = null): array
     {
         $command = [$this->rsyncBinary, '-rltz', '--partial', '-e', $this->ssh->rsyncShell($host)];
 
-        if ($linkDest !== null) {
-            $command[] = '--link-dest=' . $linkDest;
+        if ($filesFrom === null) {
+            // The snapshot mirrors the server: a log that is gone there is not kept from the previous snapshot
+            $command[] = '--delete';
         }
 
         if ($filesFrom !== null) {

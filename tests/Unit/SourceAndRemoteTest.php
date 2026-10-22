@@ -59,19 +59,20 @@ class SourceAndRemoteTest extends TestCase
         $host = new Host('production', 'app@shop.hypernode.io', '~/shop/current');
 
         $this->assertSame(
-            ['rsync', '-rltz', '--partial', '-e', 'ssh -o ConnectTimeout=15', '--link-dest=/project/magesync/logs/production/old/nginx',
+            ['rsync', '-rltz', '--partial', '-e', 'ssh -o ConnectTimeout=15', '--delete',
                 '--include=access.log*', '--include=error.log*', '--exclude=*', 'app@shop.hypernode.io:/var/log/nginx/', '/snapshot/nginx/'],
-            $rsync->build(
-                $host,
-                new Source('nginx', '/var/log/nginx/', ['access.log*', 'error.log*']),
-                '/snapshot/nginx',
-                '/project/magesync/logs/production/old/nginx'
-            )
+            $rsync->build($host, new Source('nginx', '/var/log/nginx/', ['access.log*', 'error.log*']), '/snapshot/nginx')
         );
 
         $this->assertSame(
-            ['rsync', '-rltz', '--partial', '-e', 'ssh -o ConnectTimeout=15', 'app@shop.hypernode.io:shop/current/var/log/', '/snapshot/magento/'],
-            $rsync->build($host, new Source('magento', 'var/log/'), '/snapshot/magento', null)
+            ['rsync', '-rltz', '--partial', '-e', 'ssh -o ConnectTimeout=15', '--delete', 'app@shop.hypernode.io:shop/current/var/log/', '/snapshot/magento/'],
+            $rsync->build($host, new Source('magento', 'var/log/'), '/snapshot/magento')
+        );
+
+        $this->assertSame(
+            ['rsync', '-rltz', '--partial', '-e', 'ssh -o ConnectTimeout=15', '--files-from=/tmp/list', 'app@shop.hypernode.io:shop/current/var/log/', '/snapshot/magento/'],
+            $rsync->build($host, new Source('magento', 'var/log/'), '/snapshot/magento', '/tmp/list'),
+            'with --since: the list of changed files, without --delete'
         );
     }
 }

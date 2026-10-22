@@ -115,6 +115,34 @@ final class SnapshotStore
     }
 
     /**
+     * Fills $to with hard links to the files of $from (or only $only, paths relative to $from). rsync then uses them
+     * as the basis for a delta: a grown log costs only its new part. rsync writes a changed file to a new file and
+     * renames it, so the file in $from never changes. Falls back to a copy on another filesystem.
+     *
+     * @param string[]|null $only
+     */
+    public static function linkFiles(string $from, string $to, ?array $only = null): void
+    {
+        $paths = $only ?? array_column(self::files($from), 'path');
+
+        foreach ($paths as $path) {
+            $source = $from . '/' . $path;
+            if (!is_file($source) || is_link($source) || str_contains('/' . $path . '/', '/../')) {
+                continue;
+            }
+
+            $target = $to . '/' . $path;
+            if (!is_dir(dirname($target))) {
+                mkdir(dirname($target), 0700, true);
+            }
+            if (!@link($source, $target)) {
+                copy($source, $target);
+                touch($target, (int) filemtime($source));
+            }
+        }
+    }
+
+    /**
      * @return array<int, array{path: string, size: int, mtime: int}>
      */
     public static function files(string $dir): array
@@ -137,6 +165,17 @@ final class SnapshotStore
         usort($files, fn ($a, $b) => strcmp($a['path'], $b['path']));
 
         return $files;
+    }
+
+    /**
+     * Empties a directory of the snapshot being made, such as a source that turned out to be missing on the server.
+     */
+    public function clear(string $dir): void
+    {
+        if (is_dir($dir)) {
+            $this->remove($dir);
+        }
+        mkdir($dir, 0700, true);
     }
 
     private function remove(string $dir): void

@@ -131,8 +131,24 @@ class PullTest extends TestCase
         );
 
         sleep(1);
+        unlink($this->home . '/shop/current/var/log/exception.log');
         $this->pull();
         $this->assertCount(2, $this->snapshots(), 'keep: 2');
+        $this->assertFileDoesNotExist($this->snapshots()[0] . '/magento-logs/exception.log', 'a log gone from the server is not kept');
+        $this->assertFileExists($this->snapshots()[1] . '/magento-logs/exception.log', 'the previous snapshot keeps it');
+    }
+
+    public function testDoesNotKeepTheFilesOfThePreviousSnapshotForAMissingSource(): void
+    {
+        $this->trust();
+        $this->pull();
+        sleep(1);
+        exec('rm -rf ' . escapeshellarg($this->serverLogs));
+
+        $tester = $this->command('pull');
+        $this->assertSame(0, $tester->execute(['host' => 'production'], ['interactive' => false]), $tester->getDisplay());
+
+        $this->assertSame([], glob($this->snapshots()[0] . '/server-nginx/*'));
     }
 
     public function testAsksWhatItNeedsInATerminal(): void

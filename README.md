@@ -95,9 +95,15 @@ releases; the manifest keeps it with the logs of that moment.
 
 `magesync snapshots` lists per snapshot the commit, its message, the `--since` period and the size.
 
-A file that did not change since the previous snapshot is a hard link to it, and a log that grew is transferred as a
-delta (`rsync --link-dest`), so a snapshot costs only what changed. A pull that is interrupted leaves a `.partial`
-directory, which the next pull or `prune` removes. After a pull, snapshots beyond `keep` are removed.
+A pull starts from the previous snapshot: magesync fills the new snapshot with hard links to the files of the previous
+one, and rsync updates them. A file that did not change stays a hard link and costs no space, a log that grew
+transfers only its new part, and a log that is gone from the server is left out (`--delete`). rsync writes a changed
+file as a new file, so older snapshots never change. (`rsync --link-dest` would do this in one option, but the
+openrsync of macOS does not use it as the basis for a delta, so every grown log would be transferred in full.)
+
+A pull that is interrupted leaves a `.partial` directory, which the next pull or `prune` removes. After a pull,
+snapshots beyond `keep` are removed. When a source is missing on the server or fails, its directory in the new
+snapshot stays empty, so files of an earlier snapshot never pass for current ones.
 
 ### Only recent files
 

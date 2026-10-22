@@ -44,9 +44,7 @@ final class PullCommand extends ProjectCommand
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Show the rsync commands without running them')
             ->setHelp(<<<'HELP'
 Every pull creates a snapshot in <dest>/logs/<host>/<date-time>, with a directory per preset and a manifest.json that
-records the files, the status of every source and the commit deployed on the host, with its message (Deployer's
-REVISION file and git on the server). Files that did not change since the previous snapshot are hard links, and a grown log is transferred as a
-delta, so a snapshot costs only what changed.
+X
 
 What is not passed is asked in a terminal: the host, what to pull and since when. With --all, or without a terminal
 (-n), everything is pulled.
@@ -95,7 +93,6 @@ HELP);
                     $host,
                     $source,
                     $store->dir() . '/<new snapshot>/' . $source->localDir(),
-                    $this->linkDest($previous, $source),
                     $since !== null ? '<list of changed files>' : null
                 ))));
             }
@@ -134,7 +131,7 @@ HELP);
 
         $results = [];
         foreach ($sources as $source) {
-            $results[] = $this->pullSource($host, $source, $since, $partial . '/' . $source->localDir(), $previous, $io, $output);
+            $results[] = $this->pullSource($host, $source, $since, $partial . '/' . $source->localDir(), $previous, $store, $io, $output);
         }
 
         if (array_filter($results, fn ($result) => $result['status'] === 'ok') === []) {
@@ -199,6 +196,7 @@ HELP);
         ?Since $since,
         string $target,
         ?Snapshot $previous,
+        SnapshotStore $store,
         SymfonyStyle $io,
         OutputInterface $output
     ): array {
@@ -240,8 +238,14 @@ HELP);
             file_put_contents($filesFrom, implode("\n", $changed) . "\n");
         }
 
+        // Start from the previous snapshot, so rsync transfers only what changed
+        $previousDir = $previous !== null ? $previous->dir . '/' . $source->localDir() : null;
+        if ($previousDir !== null && is_dir($previousDir)) {
+            SnapshotStore::linkFiles($previousDir, $target, $since !== null ? $changed : null);
+        }
+
         try {
-            $process = new Process($this->services->rsync->build($host, $source, $target, $this->linkDest($previous, $source), $filesFrom));
+            $process = new Process($this->services->rsync->build($host, $source, $target, $filesFrom));
             $process->setTimeout(null);
             $this->runWithProgress($process, $target, $io, $output);
         } finally {
@@ -250,20 +254,27 @@ HELP);
             }
         }
 
-        $files = SnapshotStore::files($target);
-        $result['files'] = count($files);
-        $result['size'] = array_sum(array_column($files, 'size'));
-
         $error = trim($process->getErrorOutput());
         $exitCode = $process->getExitCode();
 
-        return match (true) {
+        $result = match (true) {
             $process->isSuccessful() => $result,
             $exitCode === self::RSYNC_VANISHED => ['message' => 'files rotated during the pull were skipped'] + $result,
             $exitCode === self::RSYNC_PARTIAL && (bool) preg_match('/No such file|does not exist|not found/i', $error)
                 => ['status' => 'missing', 'message' => $this->lastLine($error)] + $result,
             default => ['status' => 'failed', 'message' => $this->lastLine($error) ?? sprintf('rsync exit code %d', $exitCode)] + $result,
         };
+
+        // Files of the previous snapshot must not pass for files of the server
+        if (!in_array($result['status'], ['ok'], true)) {
+            $store->clear($target);
+        }
+
+        $files = SnapshotStore::files($target);
+        $result['files'] = count($files);
+        $result['size'] = array_sum(array_column($files, 'size'));
+
+        return $result;
     }
 
     /**
@@ -375,16 +386,6 @@ HELP);
         }
     }
 
-    private function linkDest(?Snapshot $previous, Source $source): ?string
-    {
-        if ($previous === null) {
-            return null;
-        }
-
-        $dir = $previous->dir . '/' . $source->localDir();
-
-        return is_dir($dir) ? (realpath($dir) ?: $dir) : null;
-    }
 
     private function lastLine(string $text): ?string
     {
