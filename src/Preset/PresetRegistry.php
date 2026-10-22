@@ -28,10 +28,10 @@ final class PresetRegistry
                 'label' => 'Magento reports',
                 'description' => 'Magento error reports: var/report (can be many files)',
             ],
-            'hypernode-nginx' => [
-                'sources' => [new Source('hypernode-nginx', '/var/log/nginx/', ['access.log*', 'error.log*'])],
+            'nginx' => [
+                'sources' => [new Source('nginx', '/var/log/nginx/', ['access.log*', 'error.log*'])],
                 'label' => 'Nginx logs',
-                'description' => 'Nginx access and error logs on Hypernode, rotated files included',
+                'description' => 'Nginx access and error logs in /var/log/nginx (as on Hypernode), rotated files included',
             ],
         ];
 
@@ -47,12 +47,17 @@ final class PresetRegistry
     }
 
     /**
-     * A readable name for a source name, such as "Nginx logs" for hypernode-nginx.
+     * A readable name for a source name, such as "Nginx logs" for nginx.
      */
     public function label(string $name): string
     {
         return $name === 'files' ? 'Extra files' : $this->all()[$name]['label'] ?? $name;
     }
+
+    /**
+     * Earlier names of presets, still accepted in existing configs.
+     */
+    private const RENAMED = ['hypernode-nginx' => 'nginx'];
 
     /**
      * The sources of the project's presets and files, optionally only those named in $only.
@@ -66,6 +71,7 @@ final class PresetRegistry
         $sources = [];
 
         foreach ($config->presets as $name) {
+            $name = self::RENAMED[$name] ?? $name;
             if (!isset($presets[$name])) {
                 throw new ConfigException(sprintf(
                     'Unknown preset "%s" in %s. Available: %s',

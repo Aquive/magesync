@@ -127,7 +127,7 @@ class PullTest extends TestCase
         $this->writeConfig(2, ['acceptance' => ['ssh' => 'app@shopacc', 'app_path' => '/nowhere']]);
 
         $tester = $this->command('pull');
-        $tester->setInputs(['yes', 'production', 'magento']);
+        $tester->setInputs(['yes', 'production', '1']);
         $this->assertSame(0, $tester->execute([]), $tester->getDisplay());
 
         $display = $tester->getDisplay();
@@ -146,7 +146,21 @@ class PullTest extends TestCase
         $tester->setInputs(['']);
         $this->assertSame(0, $tester->execute(['host' => 'production']), $tester->getDisplay());
 
-        $this->assertStringContainsString('[all', $tester->getDisplay());
+        $this->assertStringContainsString('[0] All of the below', $tester->getDisplay());
+        $snapshot = $this->snapshots()[0];
+        $this->assertFileExists($snapshot . '/app/var/log/system.log');
+        $this->assertFileExists($snapshot . '/server' . $this->serverLogs . '/access.log');
+    }
+
+    public function testAcceptsNumbersAndNamesTogether(): void
+    {
+        $this->trust();
+
+        $tester = $this->command('pull');
+        $tester->setInputs(['9', 'magento,2']);
+        $this->assertSame(0, $tester->execute(['host' => 'production']), $tester->getDisplay());
+
+        $this->assertStringContainsString('"9" is not one of the options', $tester->getDisplay(), 'asks again');
         $snapshot = $this->snapshots()[0];
         $this->assertFileExists($snapshot . '/app/var/log/system.log');
         $this->assertFileExists($snapshot . '/server' . $this->serverLogs . '/access.log');
@@ -178,7 +192,7 @@ class PullTest extends TestCase
         $this->assertStringContainsString('app_path: ~/shop_production/current', $config);
         $this->assertStringContainsString('port: 2222', $config);
         $this->assertStringContainsString('- magento', $config);
-        $this->assertStringContainsString('- hypernode-nginx', $config);
+        $this->assertStringContainsString('- nginx', $config);
         $this->assertStringContainsString('Skipped host "dynamic"', $tester->getDisplay(), 'a computed hostname is skipped');
         $this->assertStringNotContainsString('dynamic', $config);
 

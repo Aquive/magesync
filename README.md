@@ -33,7 +33,7 @@ with `-n`, magesync uses the defaults or stops with what is missing, so it works
 ```bash
 magesync pull production --all -n
 magesync pull production -o magento -o files
-magesync init -n --host production --ssh app@shop.hypernode.io --app-path '~/shop/current' -p magento -p hypernode-nginx
+magesync init -n --host production --ssh app@shop.hypernode.io --app-path '~/shop/current' -p magento -p nginx
 magesync prune production --keep 3 --yes
 ```
 
@@ -49,7 +49,7 @@ hosts:
     ssh: app@shopacc.hypernode.io
     app_path: ~/shop_staging/current
 logs:
-  presets: [magento, hypernode-nginx] # magesync presets
+  presets: [magento, nginx] # magesync presets
   files:                              # extra files, or directories ending with /
     - var/log/debug/                  # relative: in app_path
     - /var/log/php-fpm/error.log      # absolute: a server path
@@ -88,7 +88,7 @@ directory, which the next pull or `prune` removes. After a pull, snapshots beyon
 |---|---|
 | `magento` | `var/log/` |
 | `magento-reports` | `var/report/`, can be many files |
-| `hypernode-nginx` | `/var/log/nginx/access.log*` and `error.log*`, rotated files included |
+| `nginx` | `/var/log/nginx/access.log*` and `error.log*`, rotated files included |
 
 Own presets go in `~/.config/magesync/config.yml` (or `$XDG_CONFIG_HOME/magesync/config.yml`):
 

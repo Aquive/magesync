@@ -13,7 +13,6 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
-use Symfony\Component\Console\Question\ChoiceQuestion;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\Yaml\Yaml;
 
@@ -168,7 +167,7 @@ final class InitCommand extends Command
         }
         foreach ($hosts as $host) {
             if (str_contains($host['ssh'], 'hypernode')) {
-                $detected[] = 'hypernode-nginx';
+                $detected[] = 'nginx';
                 break;
             }
         }
@@ -179,17 +178,13 @@ final class InitCommand extends Command
         }
 
         $available = $this->services->presets->all();
-        $question = new ChoiceQuestion(
-            'Log presets (comma separated)',
-            array_combine(array_keys($available), array_map(
-                fn ($preset) => sprintf('%s: %s', $preset['label'], $preset['description']),
-                $available
-            )),
+        $question = NumberedChoice::multiple(
+            'Log presets (numbers or names, comma separated)',
+            array_map(fn ($preset) => sprintf('%s: %s', $preset['label'], $preset['description']), $available),
             implode(',', $detected)
         );
-        $question->setMultiselect(true);
 
-        return array_values((array) $io->askQuestion($question));
+        return (array) $io->askQuestion($question);
     }
 
     private function askOption(InputInterface $input, SymfonyStyle $io, string $option, string $question, ?string $default = null): ?string

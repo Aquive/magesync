@@ -17,7 +17,6 @@ use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
-use Symfony\Component\Console\Question\ChoiceQuestion;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\Process\Process;
 
@@ -178,7 +177,6 @@ HELP);
             return [];
         }
 
-        // The names are the answers, so "all" or "magento,files" can be typed
         $choices = ['all' => 'All of the below'];
         foreach ($names as $name) {
             $paths = array_map(
@@ -188,9 +186,7 @@ HELP);
             $choices[$name] = sprintf('%s (%s)', $this->services->presets->label($name), implode(', ', $paths));
         }
 
-        $question = new ChoiceQuestion('What to pull (comma separated)', $choices, 'all');
-        $question->setMultiselect(true);
-        $answer = array_values((array) $io->askQuestion($question));
+        $answer = (array) $io->askQuestion(NumberedChoice::multiple('What to pull (numbers or names, comma separated)', $choices, 'all'));
 
         return in_array('all', $answer, true) ? [] : $answer;
         return array_values((array) $io->askQuestion($question));

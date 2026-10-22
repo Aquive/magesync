@@ -56,7 +56,7 @@ class SourceAndRemoteTest extends TestCase
                 '--include=access.log*', '--include=error.log*', '--exclude=*', 'app@shop.hypernode.io:/var/log/nginx/', '/snapshot/server/var/log/nginx/'],
             $rsync->build(
                 $host,
-                new Source('hypernode-nginx', '/var/log/nginx/', ['access.log*', 'error.log*']),
+                new Source('nginx', '/var/log/nginx/', ['access.log*', 'error.log*']),
                 '/snapshot/server/var/log/nginx',
                 '/project/magesync/logs/production/old/server/var/log/nginx'
             )

@@ -11,7 +11,7 @@ class ConfigLoaderTest extends TestCase
 {
     private const VALID = [
         'hosts' => ['production' => ['ssh' => 'app@shop.hypernode.io', 'app_path' => '~/shop_production/current']],
-        'logs' => ['presets' => ['magento', 'hypernode-nginx'], 'files' => ['var/log/debug.log']],
+        'logs' => ['presets' => ['magento', 'nginx'], 'files' => ['var/log/debug.log']],
     ];
 
     public function testReadsAValidConfigWithDefaults(): void
@@ -20,7 +20,7 @@ class ConfigLoaderTest extends TestCase
 
         $this->assertSame('app@shop.hypernode.io', $config->host('production')->ssh);
         $this->assertSame('~/shop_production/current', $config->host('production')->appPath);
-        $this->assertSame(['magento', 'hypernode-nginx'], $config->presets);
+        $this->assertSame(['magento', 'nginx'], $config->presets);
         $this->assertSame(['var/log/debug.log'], $config->files);
         $this->assertSame('magesync', $config->dest);
         $this->assertSame(10, $config->keep);

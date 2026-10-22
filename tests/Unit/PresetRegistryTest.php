@@ -29,9 +29,16 @@ class PresetRegistryTest extends TestCase
 
     public function testLimitsToTheChosenSources(): void
     {
-        $sources = $this->registry()->sourcesFor($this->config(['magento', 'hypernode-nginx'], ['var/log/debug.log']), ['files']);
+        $sources = $this->registry()->sourcesFor($this->config(['magento', 'nginx'], ['var/log/debug.log']), ['files']);
 
         $this->assertSame(['var/log/debug.log'], array_map(fn ($source) => $source->path, $sources));
+    }
+
+    public function testAcceptsTheEarlierNameOfThePreset(): void
+    {
+        $sources = $this->registry()->sourcesFor($this->config(['hypernode-nginx'], []));
+
+        $this->assertSame(['nginx'], array_map(fn ($source) => $source->name, $sources));
     }
 
     public function testRejectsAnUnknownPreset(): void
