@@ -10,32 +10,27 @@ final class Source
 {
     /**
      * @param string[] $include
+     * @param string|null $dir The directory in a snapshot, see localDir()
      */
     public function __construct(
         public readonly string $name,
         public readonly string $path,
-        public readonly array $include = []
+        public readonly array $include = [],
+        private readonly ?string $dir = null
     ) {
     }
 
-    public function isDirectory(): bool
+    public function withDir(string $dir): self
     {
-        return str_ends_with($this->path, '/');
-    }
-
-    public function isServerPath(): bool
-    {
-        return str_starts_with($this->path, '/') || str_starts_with($this->path, '~/');
+        return new self($this->name, $this->path, $this->include, $dir);
     }
 
     /**
-     * Where the source lands in a snapshot: app/<path> for the application, server/<path> for server paths, so a
-     * snapshot mirrors the paths on the server.
+     * Where the source lands in a snapshot: the directory the preset registry gave it, such as "magento" or "nginx",
+     * or else the name of the source.
      */
     public function localDir(): string
     {
-        $path = $this->isServerPath() ? 'server/' . ltrim(preg_replace('#^~/#', 'home/', $this->path), '/') : 'app/' . $this->path;
-
-        return rtrim($this->isDirectory() ? $path : dirname($path), '/');
+        return $this->dir ?? $this->name;
     }
 }

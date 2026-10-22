@@ -27,6 +27,20 @@ class PresetRegistryTest extends TestCase
         $this->assertSame(['*.log*'], $sources[1]->include);
     }
 
+    public function testGivesEachSourceItsOwnDirectory(): void
+    {
+        file_put_contents($this->globalDir . '/config.yml', "presets:\n  php:\n    - path: /var/log/php-fpm/\n    - path: /var/log/php/\n");
+        $sources = $this->registry()->sourcesFor($this->config(
+            ['magento', 'nginx', 'php'],
+            ['var/log/debug.log', '/var/log/mysql/slow.log', '~/logs/', 'cron.log']
+        ));
+
+        $this->assertSame(
+            ['magento', 'nginx', 'php/php-fpm', 'php/php', 'files/var/log', 'files/var/log/mysql', 'files/logs', 'files'],
+            array_map(fn ($source) => $source->localDir(), $sources)
+        );
+    }
+
     public function testLimitsToTheChosenSources(): void
     {
         $sources = $this->registry()->sourcesFor($this->config(['magento', 'nginx'], ['var/log/debug.log']), ['files']);

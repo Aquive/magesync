@@ -10,12 +10,10 @@ use PHPUnit\Framework\TestCase;
 
 class SourceAndRemoteTest extends TestCase
 {
-    public function testMirrorsTheServerPathsInASnapshot(): void
+    public function testLandsInTheDirectoryItWasGiven(): void
     {
-        $this->assertSame('app/var/log', (new Source('magento', 'var/log/'))->localDir());
-        $this->assertSame('app/var/log', (new Source('files', 'var/log/debug.log'))->localDir());
-        $this->assertSame('server/var/log/nginx', (new Source('nginx', '/var/log/nginx/'))->localDir());
-        $this->assertSame('server/home/logs', (new Source('files', '~/logs/'))->localDir());
+        $this->assertSame('magento', (new Source('magento', 'var/log/'))->localDir());
+        $this->assertSame('php-fpm/php-fpm', (new Source('php-fpm', '/var/log/php-fpm/'))->withDir('php-fpm/php-fpm')->localDir());
     }
 
     public function testResolvesPathsOnTheServer(): void
@@ -52,19 +50,19 @@ class SourceAndRemoteTest extends TestCase
         $host = new Host('production', 'app@shop.hypernode.io', '~/shop/current');
 
         $this->assertSame(
-            ['rsync', '-rltz', '--partial', '-e', 'ssh -o ConnectTimeout=15', '--link-dest=/project/magesync/logs/production/old/server/var/log/nginx',
-                '--include=access.log*', '--include=error.log*', '--exclude=*', 'app@shop.hypernode.io:/var/log/nginx/', '/snapshot/server/var/log/nginx/'],
+            ['rsync', '-rltz', '--partial', '-e', 'ssh -o ConnectTimeout=15', '--link-dest=/project/magesync/logs/production/old/nginx',
+                '--include=access.log*', '--include=error.log*', '--exclude=*', 'app@shop.hypernode.io:/var/log/nginx/', '/snapshot/nginx/'],
             $rsync->build(
                 $host,
                 new Source('nginx', '/var/log/nginx/', ['access.log*', 'error.log*']),
-                '/snapshot/server/var/log/nginx',
-                '/project/magesync/logs/production/old/server/var/log/nginx'
+                '/snapshot/nginx',
+                '/project/magesync/logs/production/old/nginx'
             )
         );
 
         $this->assertSame(
-            ['rsync', '-rltz', '--partial', '-e', 'ssh -o ConnectTimeout=15', 'app@shop.hypernode.io:shop/current/var/log/', '/snapshot/app/var/log/'],
-            $rsync->build($host, new Source('magento', 'var/log/'), '/snapshot/app/var/log', null)
+            ['rsync', '-rltz', '--partial', '-e', 'ssh -o ConnectTimeout=15', 'app@shop.hypernode.io:shop/current/var/log/', '/snapshot/magento/'],
+            $rsync->build($host, new Source('magento', 'var/log/'), '/snapshot/magento', null)
         );
     }
 }

@@ -64,13 +64,14 @@ without running it, and skips hosts whose hostname or path is computed.
 
 ## Snapshots
 
-Every pull writes to `<dest>/logs/<host>/<date>T<time>/`, with the server paths mirrored: `app/` for paths in the
-application, `server/` for server paths.
+Every pull writes to `<dest>/logs/<host>/<date>T<time>/`, with a directory per preset. A preset with several paths
+gets a subdirectory per path, and extra files keep their path under `files/`.
 
 ```
 magesync/logs/production/2026-10-22T12-15-03/
-  app/var/log/system.log
-  server/var/log/nginx/access.log.2.gz
+  magento/system.log
+  nginx/access.log.2.gz
+  files/var/log/debug/checkout.log
   manifest.json
 ```
 

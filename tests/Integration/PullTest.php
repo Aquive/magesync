@@ -85,11 +85,11 @@ class PullTest extends TestCase
         $this->assertSame(0, $tester->execute(['host' => 'production'], ['interactive' => false]), $tester->getDisplay());
 
         $snapshot = $this->snapshots()[0];
-        $this->assertSame("line 1\n", file_get_contents($snapshot . '/app/var/log/system.log'));
-        $this->assertFileExists($snapshot . '/app/var/log/exception.log');
-        $this->assertFileExists($snapshot . '/server' . $this->serverLogs . '/access.log');
-        $this->assertFileExists($snapshot . '/server' . $this->serverLogs . '/access.log.2.gz');
-        $this->assertFileDoesNotExist($snapshot . '/server' . $this->serverLogs . '/other.log', 'only the include patterns');
+        $this->assertSame("line 1\n", file_get_contents($snapshot . '/magento/system.log'));
+        $this->assertFileExists($snapshot . '/magento/exception.log');
+        $this->assertFileExists($snapshot . '/server-nginx/access.log');
+        $this->assertFileExists($snapshot . '/server-nginx/access.log.2.gz');
+        $this->assertFileDoesNotExist($snapshot . '/server-nginx/other.log', 'only the include patterns');
 
         $manifest = json_decode((string) file_get_contents($snapshot . '/manifest.json'), true);
         $this->assertSame(self::COMMIT, $manifest['revision']['commit']);
@@ -109,11 +109,11 @@ class PullTest extends TestCase
         $this->pull();
 
         [$newest, $previous] = $this->snapshots();
-        $this->assertSame("line 1\nline 2\n", file_get_contents($newest . '/app/var/log/system.log'));
-        $this->assertSame("line 1\n", file_get_contents($previous . '/app/var/log/system.log'), 'an older snapshot does not change');
+        $this->assertSame("line 1\nline 2\n", file_get_contents($newest . '/magento/system.log'));
+        $this->assertSame("line 1\n", file_get_contents($previous . '/magento/system.log'), 'an older snapshot does not change');
         $this->assertSame(
-            fileinode($previous . '/app/var/log/exception.log'),
-            fileinode($newest . '/app/var/log/exception.log'),
+            fileinode($previous . '/magento/exception.log'),
+            fileinode($newest . '/magento/exception.log'),
             'an unchanged file is a hard link to the previous snapshot'
         );
 
@@ -134,8 +134,8 @@ class PullTest extends TestCase
         $this->assertStringContainsString('Connect to these hosts with your ssh key?', $display);
         $this->assertStringContainsString('What to pull', $display);
         $snapshot = $this->snapshots()[0];
-        $this->assertFileExists($snapshot . '/app/var/log/system.log');
-        $this->assertDirectoryDoesNotExist($snapshot . '/server', 'only the chosen preset');
+        $this->assertFileExists($snapshot . '/magento/system.log');
+        $this->assertDirectoryDoesNotExist($snapshot . '/server-nginx', 'only the chosen preset');
     }
 
     public function testPullsEverythingWhenTheQuestionIsAnsweredWithEnter(): void
@@ -148,8 +148,8 @@ class PullTest extends TestCase
 
         $this->assertStringContainsString('[0] All of the below', $tester->getDisplay());
         $snapshot = $this->snapshots()[0];
-        $this->assertFileExists($snapshot . '/app/var/log/system.log');
-        $this->assertFileExists($snapshot . '/server' . $this->serverLogs . '/access.log');
+        $this->assertFileExists($snapshot . '/magento/system.log');
+        $this->assertFileExists($snapshot . '/server-nginx/access.log');
     }
 
     public function testAcceptsNumbersAndNamesTogether(): void
@@ -162,8 +162,8 @@ class PullTest extends TestCase
 
         $this->assertStringContainsString('"9" is not one of the options', $tester->getDisplay(), 'asks again');
         $snapshot = $this->snapshots()[0];
-        $this->assertFileExists($snapshot . '/app/var/log/system.log');
-        $this->assertFileExists($snapshot . '/server' . $this->serverLogs . '/access.log');
+        $this->assertFileExists($snapshot . '/magento/system.log');
+        $this->assertFileExists($snapshot . '/server-nginx/access.log');
     }
 
     public function testNeedsTheHostWithoutATerminal(): void

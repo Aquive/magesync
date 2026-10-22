@@ -80,11 +80,20 @@ final class PresetRegistry
                     implode(', ', array_keys($presets))
                 ));
             }
-            array_push($sources, ...$presets[$name]['sources']);
+            // One directory per preset; a preset with several paths gets a subdirectory per path
+            $presetSources = $presets[$name]['sources'];
+            foreach ($presetSources as $source) {
+                $sources[] = $source->withDir(count($presetSources) === 1
+                    ? $name
+                    : $name . '/' . basename(rtrim($source->path, '/')));
+            }
         }
 
+        // Extra files keep their path, so files with the same name in different directories do not collide
         foreach ($config->files as $path) {
-            $sources[] = new Source('files', $path);
+            $relative = trim((string) preg_replace('#^~/#', '', $path), '/');
+            $dir = str_ends_with($path, '/') ? $relative : dirname($relative);
+            $sources[] = (new Source('files', $path))->withDir(rtrim('files/' . ($dir === '.' ? '' : $dir), '/'));
         }
 
         if ($only !== []) {
