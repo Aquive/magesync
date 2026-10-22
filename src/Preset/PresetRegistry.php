@@ -13,7 +13,7 @@ final class PresetRegistry
     }
 
     /**
-     * @return array<string, array{sources: Source[], label: string, description: string}>
+     * @return array<string, array{sources: Source[], label: string, dir: string, description: string}>
      */
     public function all(): array
     {
@@ -21,16 +21,19 @@ final class PresetRegistry
             'magento' => [
                 'sources' => [new Source('magento', 'var/log/')],
                 'label' => 'Magento logs',
+                'dir' => 'magento-logs',
                 'description' => 'Magento logs: var/log',
             ],
             'magento-reports' => [
                 'sources' => [new Source('magento-reports', 'var/report/')],
                 'label' => 'Magento reports',
+                'dir' => 'magento-reports',
                 'description' => 'Magento error reports: var/report (can be many files)',
             ],
             'nginx' => [
                 'sources' => [new Source('nginx', '/var/log/nginx/', ['access.log*', 'error.log*'])],
                 'label' => 'Nginx logs',
+                'dir' => 'nginx-logs',
                 'description' => 'Nginx access and error logs in /var/log/nginx (as on Hypernode), rotated files included',
             ],
         ];
@@ -39,6 +42,7 @@ final class PresetRegistry
             $presets[$name] = [
                 'sources' => $sources,
                 'label' => $name,
+                'dir' => $name,
                 'description' => sprintf('Own preset from %s/config.yml', $this->globalConfig->dir()),
             ];
         }
@@ -82,10 +86,11 @@ final class PresetRegistry
             }
             // One directory per preset; a preset with several paths gets a subdirectory per path
             $presetSources = $presets[$name]['sources'];
+            $dir = $presets[$name]['dir'];
             foreach ($presetSources as $source) {
                 $sources[] = $source->withDir(count($presetSources) === 1
-                    ? $name
-                    : $name . '/' . basename(rtrim($source->path, '/')));
+                    ? $dir
+                    : $dir . '/' . basename(rtrim($source->path, '/')));
             }
         }
 

@@ -96,8 +96,8 @@ class PullTest extends TestCase
         $this->assertSame(0, $tester->execute(['host' => 'production'], ['interactive' => false]), $tester->getDisplay());
 
         $snapshot = $this->snapshots()[0];
-        $this->assertSame("line 1\n", file_get_contents($snapshot . '/magento/system.log'));
-        $this->assertFileExists($snapshot . '/magento/exception.log');
+        $this->assertSame("line 1\n", file_get_contents($snapshot . '/magento-logs/system.log'));
+        $this->assertFileExists($snapshot . '/magento-logs/exception.log');
         $this->assertFileExists($snapshot . '/server-nginx/access.log');
         $this->assertFileExists($snapshot . '/server-nginx/access.log.2.gz');
         $this->assertFileDoesNotExist($snapshot . '/server-nginx/other.log', 'only the include patterns');
@@ -122,11 +122,11 @@ class PullTest extends TestCase
         $this->pull();
 
         [$newest, $previous] = $this->snapshots();
-        $this->assertSame("line 1\nline 2\n", file_get_contents($newest . '/magento/system.log'));
-        $this->assertSame("line 1\n", file_get_contents($previous . '/magento/system.log'), 'an older snapshot does not change');
+        $this->assertSame("line 1\nline 2\n", file_get_contents($newest . '/magento-logs/system.log'));
+        $this->assertSame("line 1\n", file_get_contents($previous . '/magento-logs/system.log'), 'an older snapshot does not change');
         $this->assertSame(
-            fileinode($previous . '/magento/exception.log'),
-            fileinode($newest . '/magento/exception.log'),
+            fileinode($previous . '/magento-logs/exception.log'),
+            fileinode($newest . '/magento-logs/exception.log'),
             'an unchanged file is a hard link to the previous snapshot'
         );
 
@@ -147,7 +147,7 @@ class PullTest extends TestCase
         $this->assertStringContainsString('Connect to these hosts with your ssh key?', $display);
         $this->assertStringContainsString('What to pull', $display);
         $snapshot = $this->snapshots()[0];
-        $this->assertFileExists($snapshot . '/magento/system.log');
+        $this->assertFileExists($snapshot . '/magento-logs/system.log');
         $this->assertDirectoryDoesNotExist($snapshot . '/server-nginx', 'only the chosen preset');
     }
 
@@ -161,7 +161,7 @@ class PullTest extends TestCase
 
         $this->assertStringContainsString('[0] All of the below', $tester->getDisplay());
         $snapshot = $this->snapshots()[0];
-        $this->assertFileExists($snapshot . '/magento/system.log');
+        $this->assertFileExists($snapshot . '/magento-logs/system.log');
         $this->assertFileExists($snapshot . '/server-nginx/access.log');
     }
 
@@ -175,7 +175,7 @@ class PullTest extends TestCase
 
         $this->assertStringContainsString('"9" is not one of the options', $tester->getDisplay(), 'asks again');
         $snapshot = $this->snapshots()[0];
-        $this->assertFileExists($snapshot . '/magento/system.log');
+        $this->assertFileExists($snapshot . '/magento-logs/system.log');
         $this->assertFileExists($snapshot . '/server-nginx/access.log');
     }
 
@@ -189,8 +189,8 @@ class PullTest extends TestCase
         $this->assertSame(0, $tester->execute(['host' => 'production', '--since' => '1d'], ['interactive' => false]), $tester->getDisplay());
 
         $snapshot = $this->snapshots()[0];
-        $this->assertFileExists($snapshot . '/magento/system.log');
-        $this->assertFileDoesNotExist($snapshot . '/magento/exception.log');
+        $this->assertFileExists($snapshot . '/magento-logs/system.log');
+        $this->assertFileDoesNotExist($snapshot . '/magento-logs/exception.log');
         $this->assertFileExists($snapshot . '/server-nginx/access.log');
         $this->assertFileDoesNotExist($snapshot . '/server-nginx/access.log.2.gz');
         $this->assertFileDoesNotExist($snapshot . '/server-nginx/other.log', 'the include patterns still apply');
@@ -222,7 +222,7 @@ class PullTest extends TestCase
         $this->assertSame(0, $tester->execute(['host' => 'production']), $tester->getDisplay());
 
         $this->assertStringContainsString('"last week" is not a period or date', $tester->getDisplay(), 'asks again');
-        $this->assertFileDoesNotExist($this->snapshots()[0] . '/magento/exception.log');
+        $this->assertFileDoesNotExist($this->snapshots()[0] . '/magento-logs/exception.log');
     }
 
     public function testRejectsAnInvalidSinceOption(): void
@@ -250,7 +250,7 @@ class PullTest extends TestCase
         $this->assertStringContainsString('files rotated during the pull were skipped', $tester->getDisplay());
         $this->assertStringContainsString('Magento logs: ~/shop/current/var/log/', $tester->getDisplay(), 'the full path');
         $this->assertStringContainsString('2 files', $tester->getDisplay(), 'the progress line');
-        $this->assertFileExists($this->snapshots()[0] . '/magento/system.log');
+        $this->assertFileExists($this->snapshots()[0] . '/magento-logs/system.log');
     }
 
     public function testNeedsTheHostWithoutATerminal(): void

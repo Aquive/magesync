@@ -36,7 +36,7 @@ class PresetRegistryTest extends TestCase
         ));
 
         $this->assertSame(
-            ['magento', 'nginx', 'php/php-fpm', 'php/php', 'files/var/log', 'files/var/log/mysql', 'files/logs', 'files'],
+            ['magento-logs', 'nginx-logs', 'php/php-fpm', 'php/php', 'files/var/log', 'files/var/log/mysql', 'files/logs', 'files'],
             array_map(fn ($source) => $source->localDir(), $sources)
         );
     }

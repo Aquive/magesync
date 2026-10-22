@@ -81,8 +81,8 @@ gets a subdirectory per path, and extra files keep their path under `files/`.
 
 ```
 magesync/logs/production/2026-10-22T12-15-03/
-  magento/system.log
-  nginx/access.log.2.gz
+  magento-logs/system.log
+  nginx-logs/access.log.2.gz
   files/var/log/debug/checkout.log
   manifest.json
 ```
@@ -115,11 +115,13 @@ on the server is reported as missing and does not fail the pull; any other error
 
 ## Presets
 
-| Preset | Pulls |
-|---|---|
-| `magento` | `var/log/` |
-| `magento-reports` | `var/report/`, can be many files |
-| `nginx` | `/var/log/nginx/access.log*` and `error.log*`, rotated files included |
+| Preset | Pulls | Directory in a snapshot |
+|---|---|---|
+| `magento` | `var/log/` | `magento-logs/` |
+| `magento-reports` | `var/report/`, can be many files | `magento-reports/` |
+| `nginx` | `/var/log/nginx/access.log*` and `error.log*`, rotated files included | `nginx-logs/` |
+
+An own preset gets a directory with its own name.
 
 Own presets go in `~/.config/magesync/config.yml` (or `$XDG_CONFIG_HOME/magesync/config.yml`):
 
