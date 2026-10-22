@@ -105,7 +105,7 @@ HELP);
                 mkdir($target, 0700, true);
             }
 
-            $io->text(sprintf('  %s: %s', $source->name, Ssh::remotePath($host, $source->path)));
+            $io->text(sprintf('  %s: %s', $this->services->presets->label($source->name), Ssh::remotePath($host, $source->path)));
             $process = new Process($this->services->rsync->build($host, $source, $target, $this->linkDest($previous, $source)));
             $process->setTimeout(null);
             $process->run();
@@ -143,7 +143,7 @@ HELP);
 
         $io->newLine();
         $io->table(['Source', 'Status', 'Files', 'Size'], array_map(fn ($result) => [
-            $result['name'],
+            $this->services->presets->label($result['name']),
             $result['status'] === 'ok' ? '<info>ok</info>' : sprintf('<comment>%s</comment>: %s', $result['status'], $result['error']),
             $result['files'],
             Helper::formatMemory($result['size']),
@@ -172,17 +172,27 @@ HELP);
             return $only;
         }
 
-        $names = array_values(array_unique(array_map(
-            fn (Source $source) => $source->name,
-            $this->services->presets->sourcesFor($config)
-        )));
+        $sources = $this->services->presets->sourcesFor($config);
+        $names = array_values(array_unique(array_map(fn (Source $source) => $source->name, $sources)));
         if (count($names) === 1) {
             return [];
         }
 
-        $question = new ChoiceQuestion('What to pull (comma separated)', $names, implode(',', array_keys($names)));
-        $question->setMultiselect(true);
+        // The names are the answers, so "all" or "magento,files" can be typed
+        $choices = ['all' => 'All of the below'];
+        foreach ($names as $name) {
+            $paths = array_map(
+                fn (Source $source) => $source->path,
+                array_filter($sources, fn (Source $source) => $source->name === $name)
+            );
+            $choices[$name] = sprintf('%s (%s)', $this->services->presets->label($name), implode(', ', $paths));
+        }
 
+        $question = new ChoiceQuestion('What to pull (comma separated)', $choices, 'all');
+        $question->setMultiselect(true);
+        $answer = array_values((array) $io->askQuestion($question));
+
+        return in_array('all', $answer, true) ? [] : $answer;
         return array_values((array) $io->askQuestion($question));
     }
 

@@ -24,13 +24,13 @@ final class PresetsCommand extends Command
 
         $rows = [];
         foreach ($this->services->presets->all() as $name => $preset) {
-            $rows[] = [$name, implode("\n", array_map(
+            $rows[] = [$name, $preset['label'], implode("\n", array_map(
                 fn (Source $source) => $source->path . ($source->include !== [] ? ' (' . implode(', ', $source->include) . ')' : ''),
                 $preset['sources']
             )), $preset['description']];
         }
 
-        $io->table(['Preset', 'Paths', 'Description'], $rows);
+        $io->table(['Preset', 'Name', 'Paths', 'Description'], $rows);
         $io->text('A relative path is relative to app_path of the host, an absolute path is a server path.');
 
         return self::SUCCESS;

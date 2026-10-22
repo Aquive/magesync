@@ -181,7 +181,10 @@ final class InitCommand extends Command
         $available = $this->services->presets->all();
         $question = new ChoiceQuestion(
             'Log presets (comma separated)',
-            array_combine(array_keys($available), array_column($available, 'description')),
+            array_combine(array_keys($available), array_map(
+                fn ($preset) => sprintf('%s: %s', $preset['label'], $preset['description']),
+                $available
+            )),
             implode(',', $detected)
         );
         $question->setMultiselect(true);

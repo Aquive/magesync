@@ -138,6 +138,20 @@ class PullTest extends TestCase
         $this->assertDirectoryDoesNotExist($snapshot . '/server', 'only the chosen preset');
     }
 
+    public function testPullsEverythingWhenTheQuestionIsAnsweredWithEnter(): void
+    {
+        $this->trust();
+
+        $tester = $this->command('pull');
+        $tester->setInputs(['']);
+        $this->assertSame(0, $tester->execute(['host' => 'production']), $tester->getDisplay());
+
+        $this->assertStringContainsString('[all', $tester->getDisplay());
+        $snapshot = $this->snapshots()[0];
+        $this->assertFileExists($snapshot . '/app/var/log/system.log');
+        $this->assertFileExists($snapshot . '/server' . $this->serverLogs . '/access.log');
+    }
+
     public function testNeedsTheHostWithoutATerminal(): void
     {
         $this->writeConfig(2, ['acceptance' => ['ssh' => 'app@shopacc', 'app_path' => '/nowhere']]);
