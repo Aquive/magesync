@@ -27,6 +27,15 @@ class SourceAndRemoteTest extends TestCase
         $this->assertSame('logs/', Ssh::remotePath($home, '~/logs/'));
     }
 
+    public function testShowsTheFullPathOnTheServer(): void
+    {
+        $home = new Host('production', 'app@shop', '~/shop_production/current');
+
+        $this->assertSame('~/shop_production/current/var/log/', Ssh::displayPath($home, 'var/log/'));
+        $this->assertSame('/var/log/nginx/', Ssh::displayPath($home, '/var/log/nginx/'));
+        $this->assertSame('/data/web/magento2/var/log/', Ssh::displayPath(new Host('p', 'app@shop', '/data/web/magento2'), 'var/log/'));
+    }
+
     public function testSharesOneSshConnectionPerRun(): void
     {
         $ssh = new Ssh('ssh', '/Users/me/.config/magesync');

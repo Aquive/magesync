@@ -70,6 +70,16 @@ final class Ssh
     }
 
     /**
+     * A path on the server to show: absolute, or with "~/" for a path in the home directory of the ssh user.
+     */
+    public static function displayPath(Host $host, string $path): string
+    {
+        $remote = self::remotePath($host, $path);
+
+        return str_starts_with($remote, '/') ? $remote : '~/' . $remote;
+    }
+
+    /**
      * A path on the server for rsync and remote commands. "~/x" becomes "x": both are relative to the home directory
      * of the ssh user, and a quoted "~" would not be expanded.
      */

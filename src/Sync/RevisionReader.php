@@ -11,13 +11,22 @@ final class RevisionReader
     {
     }
 
+    /**
+     * Reads the release, commit and commit subject in one ssh call. The subject comes from git on the server: the
+     * release itself is a git checkout with Deployer's clone strategy, and Deployer keeps the repository in
+     * <deploy_path>/.dep/repo (a mirror, kept with every deploy strategy).
+     */
     public function read(Host $host): Revision
     {
         $root = escapeshellarg(rtrim(Ssh::remotePath($host, ''), '/') ?: '/');
 
         $script = implode('; ', [
-            "printf 'release=%s\\n' \"\$(readlink -f $root 2>/dev/null)\"",
-            "printf 'commit=%s\\n' \"\$(cat $root/REVISION 2>/dev/null || git -C $root rev-parse HEAD 2>/dev/null)\"",
+            "r=$root",
+            'rel=$(readlink -f "$r" 2>/dev/null)',
+            'c=$(cat "$r/REVISION" 2>/dev/null || git -C "$r" rev-parse HEAD 2>/dev/null)',
+            'm=$(git -C "$r" log -1 --format=%s "$c" 2>/dev/null'
+                . ' || git --git-dir="$(dirname "$(dirname "$rel")")/.dep/repo" log -1 --format=%s "$c" 2>/dev/null)',
+            "printf 'release=%s\\ncommit=%s\\nsubject=%s\\n' \"\$rel\" \"\$c\" \"\$m\"",
         ]);
 
         $process = $this->ssh->run($host, $script);
@@ -34,10 +43,8 @@ final class RevisionReader
         }
 
         $commit = $values['commit'] ?? null;
-
-        return new Revision(
-            $values['release'] ?? null,
-            $commit !== null && preg_match('/^[0-9a-f]{7,64}$/', $commit) ? $commit : null
-        );
+        $commit = $commit !== null && preg_match('/^[0-9a-f]{7,64}$/', $commit) ? $commit : null;
+        return new Revision($values['release'] ?? null, $commit, $commit !== null ? $values['subject'] ?? null : null);
     }
+
 }

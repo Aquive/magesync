@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs rsync, then exits like rsync does when a source file vanished during the transfer (a rotated log)
+rsync "$@"
+exit 24

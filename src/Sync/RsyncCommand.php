@@ -25,9 +25,10 @@ final class RsyncCommand
     }
 
     /**
+     * @param string|null $filesFrom A local file with the paths to pull, relative to baseDir() (see ChangedFiles)
      * @return string[]
      */
-    public function build(Host $host, Source $source, string $targetDir, ?string $linkDest): array
+    public function build(Host $host, Source $source, string $targetDir, ?string $linkDest, ?string $filesFrom = null): array
     {
         $command = [$this->rsyncBinary, '-rltz', '--partial', '-e', $this->ssh->rsyncShell($host)];
 
@@ -35,16 +36,32 @@ final class RsyncCommand
             $command[] = '--link-dest=' . $linkDest;
         }
 
-        if ($source->include !== []) {
+        if ($filesFrom !== null) {
+            // The list is already filtered, and names the files relative to the base directory
+            $command[] = '--files-from=' . $filesFrom;
+            $command[] = $host->ssh . ':' . self::baseDir($host, $source) . '/';
+        } else {
             foreach ($source->include as $pattern) {
                 $command[] = '--include=' . $pattern;
             }
-            $command[] = '--exclude=*';
+            if ($source->include !== []) {
+                $command[] = '--exclude=*';
+            }
+            $command[] = $host->ssh . ':' . Ssh::remotePath($host, $source->path);
         }
 
-        $command[] = $host->ssh . ':' . Ssh::remotePath($host, $source->path);
         $command[] = rtrim($targetDir, '/') . '/';
 
         return $command;
+    }
+
+    /**
+     * The directory on the server a source is pulled from: the source itself, or the directory of a file.
+     */
+    public static function baseDir(Host $host, Source $source): string
+    {
+        $path = Ssh::remotePath($host, $source->path);
+
+        return str_ends_with($path, '/') ? rtrim($path, '/') : dirname($path);
     }
 }

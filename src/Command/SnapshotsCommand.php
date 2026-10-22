@@ -33,6 +33,8 @@ final class SnapshotsCommand extends ProjectCommand
                     $host->name,
                     $snapshot->name,
                     $snapshot->commit() !== null ? substr($snapshot->commit(), 0, 9) : 'unknown',
+                    $this->shorten($snapshot->commitSubject() ?? '', 50),
+                    $snapshot->since() ?? 'all files',
                     count($snapshot->manifest['files'] ?? []),
                     Helper::formatMemory($snapshot->totalSize()),
                     $snapshot->hasErrors() ? '<comment>incomplete</comment>' : 'ok',
@@ -45,9 +47,14 @@ final class SnapshotsCommand extends ProjectCommand
             return self::SUCCESS;
         }
 
-        $io->table(['Host', 'Snapshot', 'Commit', 'Files', 'Size', 'Status'], $rows);
+        $io->table(['Host', 'Snapshot', 'Commit', 'Commit message', 'Since', 'Files', 'Size', 'Status'], $rows);
         $io->text(sprintf('In %s/logs/<host>/<snapshot>', $config->destDir()));
 
         return self::SUCCESS;
+    }
+
+    private function shorten(string $text, int $length): string
+    {
+        return mb_strlen($text) > $length ? mb_substr($text, 0, $length - 1) . '…' : $text;
     }
 }

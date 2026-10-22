@@ -16,6 +16,16 @@ final class Snapshot
         return $this->manifest['revision']['commit'] ?? null;
     }
 
+    public function commitSubject(): ?string
+    {
+        return $this->manifest['revision']['subject'] ?? null;
+    }
+
+    public function since(): ?string
+    {
+        return $this->manifest['since']['value'] ?? null;
+    }
+
     public function totalSize(): int
     {
         return (int) ($this->manifest['total_size'] ?? 0);

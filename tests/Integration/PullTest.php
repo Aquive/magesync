@@ -20,6 +20,7 @@ class PullTest extends TestCase
     private string $serverLogs;
     private string $project;
     private string $previousDir;
+    private string $commit = self::COMMIT;
 
     protected function setUp(): void
     {
@@ -30,7 +31,17 @@ class PullTest extends TestCase
 
         // The server: a Deployer layout with a current symlink, and server logs outside the application
         mkdir($this->home . '/shop/releases/7/var/log', 0777, true);
-        file_put_contents($this->home . '/shop/releases/7/REVISION', self::COMMIT . "\n");
+        // Deployer keeps a mirror of the repository in <deploy_path>/.dep/repo
+        $source = $this->base . '/source-repo';
+        exec(sprintf(
+            'git init -q %1$s && git -C %1$s -c user.name=t -c user.email=t@t commit -q --allow-empty -m %2$s'
+            . ' && git clone -q --mirror %1$s %3$s && git -C %1$s rev-parse HEAD',
+            escapeshellarg($source),
+            escapeshellarg('Log the checkout address flow'),
+            escapeshellarg($this->home . '/shop/.dep/repo')
+        ), $output);
+        $this->commit = trim((string) end($output));
+        file_put_contents($this->home . '/shop/releases/7/REVISION', $this->commit . "\n");
         file_put_contents($this->home . '/shop/releases/7/var/log/system.log', "line 1\n");
         file_put_contents($this->home . '/shop/releases/7/var/log/exception.log', "exception\n");
         symlink($this->home . '/shop/releases/7', $this->home . '/shop/current');
@@ -92,7 +103,9 @@ class PullTest extends TestCase
         $this->assertFileDoesNotExist($snapshot . '/server-nginx/other.log', 'only the include patterns');
 
         $manifest = json_decode((string) file_get_contents($snapshot . '/manifest.json'), true);
-        $this->assertSame(self::COMMIT, $manifest['revision']['commit']);
+        $this->assertSame($this->commit, $manifest['revision']['commit']);
+        $this->assertSame('Log the checkout address flow', $manifest['revision']['subject'], 'from the repository Deployer keeps');
+        $this->assertStringContainsString('Log the checkout address flow', $tester->getDisplay());
         $this->assertStringEndsWith('/shop/releases/7', $manifest['revision']['release_path']);
         $this->assertSame(['ok', 'ok', 'missing'], array_column($manifest['sources'], 'status'), 'a missing file is reported, not fatal');
         $this->assertCount(4, $manifest['files']);
@@ -127,7 +140,7 @@ class PullTest extends TestCase
         $this->writeConfig(2, ['acceptance' => ['ssh' => 'app@shopacc', 'app_path' => '/nowhere']]);
 
         $tester = $this->command('pull');
-        $tester->setInputs(['yes', 'production', '1']);
+        $tester->setInputs(['yes', 'production', '1', '']);
         $this->assertSame(0, $tester->execute([]), $tester->getDisplay());
 
         $display = $tester->getDisplay();
@@ -143,7 +156,7 @@ class PullTest extends TestCase
         $this->trust();
 
         $tester = $this->command('pull');
-        $tester->setInputs(['']);
+        $tester->setInputs(['', '']);
         $this->assertSame(0, $tester->execute(['host' => 'production']), $tester->getDisplay());
 
         $this->assertStringContainsString('[0] All of the below', $tester->getDisplay());
@@ -157,13 +170,87 @@ class PullTest extends TestCase
         $this->trust();
 
         $tester = $this->command('pull');
-        $tester->setInputs(['9', 'magento,2']);
+        $tester->setInputs(['9', 'magento,2', '']);
         $this->assertSame(0, $tester->execute(['host' => 'production']), $tester->getDisplay());
 
         $this->assertStringContainsString('"9" is not one of the options', $tester->getDisplay(), 'asks again');
         $snapshot = $this->snapshots()[0];
         $this->assertFileExists($snapshot . '/magento/system.log');
         $this->assertFileExists($snapshot . '/server-nginx/access.log');
+    }
+
+    public function testPullsOnlyTheFilesChangedSince(): void
+    {
+        $this->trust();
+        touch($this->home . '/shop/current/var/log/exception.log', strtotime('-3 days'));
+        touch($this->serverLogs . '/access.log.2.gz', strtotime('-3 days'));
+
+        $tester = $this->command('pull');
+        $this->assertSame(0, $tester->execute(['host' => 'production', '--since' => '1d'], ['interactive' => false]), $tester->getDisplay());
+
+        $snapshot = $this->snapshots()[0];
+        $this->assertFileExists($snapshot . '/magento/system.log');
+        $this->assertFileDoesNotExist($snapshot . '/magento/exception.log');
+        $this->assertFileExists($snapshot . '/server-nginx/access.log');
+        $this->assertFileDoesNotExist($snapshot . '/server-nginx/access.log.2.gz');
+        $this->assertFileDoesNotExist($snapshot . '/server-nginx/other.log', 'the include patterns still apply');
+
+        $manifest = json_decode((string) file_get_contents($snapshot . '/manifest.json'), true);
+        $this->assertSame('1d', $manifest['since']['value']);
+        $this->assertSame(['ok', 'ok', 'missing'], array_column($manifest['sources'], 'status'));
+    }
+
+    public function testReportsASourceWithoutChangesInThePeriod(): void
+    {
+        $this->trust();
+        touch($this->serverLogs . '/access.log', strtotime('-3 days'));
+        touch($this->serverLogs . '/access.log.2.gz', strtotime('-3 days'));
+
+        $tester = $this->command('pull');
+        $this->assertSame(0, $tester->execute(['host' => 'production', '--since' => '2h'], ['interactive' => false]), $tester->getDisplay());
+
+        $this->assertStringContainsString('no changes in the period', $tester->getDisplay());
+    }
+
+    public function testAsksSinceWhenInATerminal(): void
+    {
+        $this->trust();
+        touch($this->home . '/shop/current/var/log/exception.log', strtotime('-3 days'));
+
+        $tester = $this->command('pull');
+        $tester->setInputs(['1', 'last week', '2d']);
+        $this->assertSame(0, $tester->execute(['host' => 'production']), $tester->getDisplay());
+
+        $this->assertStringContainsString('"last week" is not a period or date', $tester->getDisplay(), 'asks again');
+        $this->assertFileDoesNotExist($this->snapshots()[0] . '/magento/exception.log');
+    }
+
+    public function testRejectsAnInvalidSinceOption(): void
+    {
+        $this->trust();
+
+        $this->expectExceptionMessage('--since: "soon" is not a period or date');
+
+        $this->command('pull')->execute(['host' => 'production', '--since' => 'soon'], ['interactive' => false]);
+    }
+
+    public function testTreatsARotatedLogAsAWarning(): void
+    {
+        $this->trust();
+        $this->setEnv('MAGESYNC_RSYNC', (string) realpath(__DIR__ . '/../fixtures/rsync-vanished'));
+
+        try {
+            $tester = $this->command('pull');
+            $this->assertSame(0, $tester->execute(['host' => 'production', '-o' => ['magento']], ['interactive' => false]), $tester->getDisplay());
+        } finally {
+            putenv('MAGESYNC_RSYNC');
+            unset($_SERVER['MAGESYNC_RSYNC'], $_ENV['MAGESYNC_RSYNC']);
+        }
+
+        $this->assertStringContainsString('files rotated during the pull were skipped', $tester->getDisplay());
+        $this->assertStringContainsString('Magento logs: ~/shop/current/var/log/', $tester->getDisplay(), 'the full path');
+        $this->assertStringContainsString('2 files', $tester->getDisplay(), 'the progress line');
+        $this->assertFileExists($this->snapshots()[0] . '/magento/system.log');
     }
 
     public function testNeedsTheHostWithoutATerminal(): void

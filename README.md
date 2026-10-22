@@ -1,7 +1,7 @@
 # magesync
 
 Pulls the logs of a server into the project you are working on, the same way for every project. Every pull is a
-snapshot that records which commit was running on the server.
+snapshot that records which commit was deployed on the server, with its commit message.
 
 ```bash
 cd ~/boxes/my-shop
@@ -33,9 +33,21 @@ with `-n`, magesync uses the defaults or stops with what is missing, so it works
 ```bash
 magesync pull production --all -n
 magesync pull production -o magento -o files
+magesync pull production -o nginx --since 2d
 magesync init -n --host production --ssh app@shop.hypernode.io --app-path '~/shop/current' -p magento -p nginx
 magesync prune production --keep 3 --yes
 ```
+
+`magesync pull` without arguments asks:
+
+| Question | Answer | Option |
+|---|---|---|
+| Host | a number or name; skipped with one host | `host` argument |
+| What to pull | numbers or names, comma separated; Enter for all | `--only`/`-o`, or `--all` |
+| Only files changed since | `30m`, `12h`, `2d`, `1w`, `2026-10-20` or `2026-10-20 14:00`; Enter for all files | `--since`/`-s` |
+
+`--all` pulls all presets and all files without asking. A new or changed `.magesync.yml` is shown for approval first
+(see Security).
 
 ## .magesync.yml
 
@@ -75,13 +87,31 @@ magesync/logs/production/2026-10-22T12-15-03/
   manifest.json
 ```
 
-`manifest.json` records the host, every file, the status of every source, and what ran on the server: the release
-directory `app_path` points to and its commit, from Deployer's `REVISION` file or from git. Deployer only keeps the
-`REVISION` of its last `keep_releases` releases; the manifest keeps it with the logs of that moment.
+`manifest.json` records the host, every file, the status of every source, `--since` when used, and what was
+deployed on the server: the release directory `app_path` points to, its commit from Deployer's `REVISION` file (or
+git), and the commit message. The message comes from git on the server: with Deployer's clone strategy every release
+is a git checkout, and Deployer keeps a mirror of the repository in `<deploy_path>/.dep/repo`. Deployer only keeps the `REVISION` of its last `keep_releases`
+releases; the manifest keeps it with the logs of that moment.
+
+`magesync snapshots` lists per snapshot the commit, its message, the `--since` period and the size.
 
 A file that did not change since the previous snapshot is a hard link to it, and a log that grew is transferred as a
 delta (`rsync --link-dest`), so a snapshot costs only what changed. A pull that is interrupted leaves a `.partial`
 directory, which the next pull or `prune` removes. After a pull, snapshots beyond `keep` are removed.
+
+### Only recent files
+
+`--since 2d` pulls only the files changed in the last two days: `find -mmin` on the server lists them, rsync pulls
+that list (`--files-from`). Minutes instead of a date, so the time zone of the server does not matter. A log that
+changed in the period is pulled as a whole, not only its new lines. A snapshot made with `--since` holds only those
+files; the manifest says so.
+
+### While pulling
+
+Each source shows its full path on the server (`~/` is the home directory of the ssh user), and in a terminal a
+counter of the files and size pulled so far. A log that is rotated while it is pulled (rsync exit code 24, such as
+the hourly nginx rotation on Hypernode) is skipped with a note; the pull still succeeds. A source that does not exist
+on the server is reported as missing and does not fail the pull; any other error does.
 
 ## Presets
 
@@ -116,7 +146,7 @@ A project config decides which servers magesync connects to with your ssh key, a
 
 ## Roadmap
 
-1. Logs (this version).
+1. Logs (this version), with `--since`.
 2. Database: a stripped dump with n98-magerun2 over ssh, imported into the local environment (MageBox or DDEV), with
    fixed post-import steps such as local base URLs. See also the npm tool mage-db-sync.
 3. Media: a copy without the cache folders, or an nginx fallback to the server instead of a copy (see `mage sync` of
