@@ -123,11 +123,21 @@ final class SnapshotStore
      */
     public static function linkFiles(string $from, string $to, ?array $only = null): void
     {
-        $paths = $only ?? array_column(self::files($from), 'path');
+        // Only real files inside $from: the paths of $only come from the server, and the previous snapshot can hold
+        // symlinks made by rsync, so a path is never trusted to stay inside $from on its own
+        $base = realpath($from);
+        if ($base === false) {
+            return;
+        }
+        $paths = array_column(self::files($base), 'path');
+        if ($only !== null) {
+            $paths = array_values(array_intersect($paths, $only));
+        }
 
         foreach ($paths as $path) {
-            $source = $from . '/' . $path;
-            if (!is_file($source) || is_link($source) || str_contains('/' . $path . '/', '/../')) {
+            $source = $base . '/' . $path;
+            $real = realpath($source);
+            if (is_link($source) || $real === false || $real !== $source || !is_file($real)) {
                 continue;
             }
 
@@ -135,9 +145,9 @@ final class SnapshotStore
             if (!is_dir(dirname($target))) {
                 mkdir(dirname($target), 0700, true);
             }
-            if (!@link($source, $target)) {
-                copy($source, $target);
-                touch($target, (int) filemtime($source));
+            if (!@link($real, $target)) {
+                copy($real, $target);
+                touch($target, (int) filemtime($real));
             }
         }
     }

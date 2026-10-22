@@ -47,6 +47,26 @@ class StoresTest extends TestCase
         $this->assertDirectoryExists($outside);
     }
 
+    public function testLinksOnlyRealFilesInsideThePreviousSnapshot(): void
+    {
+        $secret = $this->dir . '/secret';
+        mkdir($secret);
+        file_put_contents($secret . '/id_rsa', 'key');
+        $previous = $this->dir . '/previous';
+        mkdir($previous . '/logs', 0777, true);
+        file_put_contents($previous . '/logs/system.log', 'log');
+        symlink($secret, $previous . '/link');
+        symlink($secret . '/id_rsa', $previous . '/key.log');
+
+        SnapshotStore::linkFiles($previous, $this->dir . '/new', ['logs/system.log', 'link/id_rsa', '../secret/id_rsa', 'key.log']);
+
+        $this->assertFileExists($this->dir . '/new/logs/system.log');
+        $this->assertSame(fileinode($previous . '/logs/system.log'), fileinode($this->dir . '/new/logs/system.log'));
+        $this->assertFileDoesNotExist($this->dir . '/new/link/id_rsa', 'not through a symlinked directory');
+        $this->assertFileDoesNotExist($this->dir . '/secret/../new/secret/id_rsa');
+        $this->assertFileDoesNotExist($this->dir . '/new/key.log', 'not a symlinked file');
+    }
+
     public function testAddsTheDestinationToGitignoreOnce(): void
     {
         file_put_contents($this->dir . '/.gitignore', "/vendor/");
