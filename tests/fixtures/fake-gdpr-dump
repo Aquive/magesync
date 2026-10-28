@@ -1,0 +1,13 @@
+<?php
+// Stands in for gdpr-dump.phar in the tests: writes its arguments and the config it read as the "dump", or fails like
+// gdpr-dump does for a config with "fail: true"
+$config = (string) file_get_contents(end($argv));
+
+if (str_contains($config, 'fail: true')) {
+    fwrite(STDERR, "The table \"missing_table\" is not defined in the database.\n");
+    exit(1);
+}
+
+echo "-- fake dump\n";
+echo '-- arguments: ' . implode(' ', array_slice($argv, 1)) . "\n";
+echo $config;

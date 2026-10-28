@@ -5,6 +5,9 @@ namespace Magesync\Command;
 use Magesync\Application;
 use Magesync\Config\Host;
 use Magesync\Config\ProjectConfig;
+use Magesync\Db\DatabaseDump;
+use Magesync\Db\DumpResult;
+use Magesync\Db\GdprDumpConfig;
 use Magesync\Preset\Source;
 use Magesync\Project\Gitignore;
 use Magesync\Remote\Ssh;
@@ -23,10 +26,11 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\Process\Process;
 
-#[AsCommand(name: 'pull', description: 'Pull the logs of a host into a new snapshot in the project')]
+#[AsCommand(name: 'pull', description: 'Pull the logs or an anonymized database dump of a host into a new snapshot in the project')]
 final class PullCommand extends ProjectCommand
 {
-    private const KINDS = ['logs'];
+    private const KINDS = ['logs', 'db'];
+    private const DUMP_FILE = 'dump.sql.gz';
 
     /** rsync: some source files vanished during the transfer, such as a log rotated by logrotate */
     private const RSYNC_VANISHED = 24;
@@ -41,10 +45,10 @@ final class PullCommand extends ProjectCommand
             ->addOption('only', 'o', InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Only these presets, or "files"; repeatable')
             ->addOption('since', 's', InputOption::VALUE_REQUIRED, 'Only files changed since: 30m, 12h, 2d, 1w, 2026-10-20 or "2026-10-20 14:00"')
             ->addOption('all', 'a', InputOption::VALUE_NONE, 'Everything of the project config, without asking')
-            ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Show the rsync commands without running them')
+            ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Show the commands without running them')
             ->setHelp(<<<'HELP'
 Every pull creates a snapshot in <dest>/logs/<host>/<date-time>, with a directory per preset and a manifest.json that
-X
+records the files and the deployed commit.
 
 What is not passed is asked in a terminal: the host, what to pull and since when. With --all, or without a terminal
 (-n), everything is pulled.
@@ -56,6 +60,12 @@ What is not passed is asked in a terminal: the host, what to pull and since when
 
 --since selects the files with find on the server and pulls only those. A log that changed in the period is pulled
 as a whole, not only its new lines.
+
+  magesync pull production db           an anonymized database dump
+
+"db" runs gdpr-dump on the server with the gdpr-dump config of the project (db.config, default gdpr-dump.yaml), as
+it is in your working copy, and the database connection of app/etc/env.php on the server. The dump goes to
+<dest>/db/<host>/<date-time>/dump.sql.gz.
 HELP);
     }
 
@@ -77,6 +87,15 @@ HELP);
         if (!in_array($input->getArgument('what'), self::KINDS, true)) {
             $io->error(sprintf('Cannot pull "%s" yet. Available: %s', $input->getArgument('what'), implode(', ', self::KINDS)));
             return self::FAILURE;
+        }
+
+        if ($input->getArgument('what') === 'db') {
+            if ($input->getOption('only') !== [] || $input->getOption('since') !== null) {
+                $io->error('--only and --since are for logs only');
+                return self::FAILURE;
+            }
+
+            return $this->pullDatabase($config, $host, $input, $io, $output);
         }
 
         $sources = $this->services->presets->sourcesFor($config, $this->chooseSources($config, $input, $io));
@@ -186,6 +205,168 @@ HELP);
         $failed = array_filter($results, fn ($result) => $result['status'] === 'failed');
 
         return $failed === [] ? self::SUCCESS : self::FAILURE;
+    }
+
+    private function pullDatabase(ProjectConfig $config, Host $host, InputInterface $input, SymfonyStyle $io, OutputInterface $output): int
+    {
+        $dbConfig = GdprDumpConfig::load($config->dbConfigFile());
+        if (!(new TrustGuard($this->services->trustStore))->ensureDbConfig($dbConfig, $host, $input, $io)) {
+            return self::FAILURE;
+        }
+
+        $dump = $this->services->databaseDump;
+        $store = new SnapshotStore($config->destDir() . '/db/' . $host->name);
+
+        if ($input->getOption('dry-run')) {
+            $io->text(sprintf(
+                'ssh %s %s < %s > %s',
+                $host->ssh,
+                escapeshellarg($dump->script($host, $config->db->gdprDump)),
+                $config->db->config,
+                $store->dir() . '/<new snapshot>/' . self::DUMP_FILE
+            ));
+            return self::SUCCESS;
+        }
+
+        $started = microtime(true);
+        $time = new \DateTimeImmutable();
+        $committed = $this->isCommitted($config->rootDir, $config->dbConfigFile());
+
+        Gitignore::ensure($config->rootDir, $config->dest);
+        $partial = $store->startPartial($time);
+
+        $io->text(sprintf('Dumping the database of <info>%s</info> (%s) with gdpr-dump', $host->name, $host->ssh));
+        $io->text(sprintf(
+            '  Config: %s%s',
+            $config->db->config,
+            $committed === false ? ' <comment>(changed locally, not committed)</comment>' : ''
+        ));
+        $revision = $this->readRevision($host, $io);
+
+        // The config that made the dump, also when it was not committed
+        copy($config->dbConfigFile(), $partial . '/' . basename($config->db->config));
+        try {
+            $result = $this->runDump($dump, $host, $config->db->gdprDump, $dbConfig, $partial . '/' . self::DUMP_FILE, $io, $output);
+        } catch (\Throwable $exception) {
+            $store->discard($partial);
+            throw $exception;
+        }
+
+        if (!$result->isSuccessful()) {
+            $store->discard($partial);
+            $io->error(match ($result->exitCode) {
+                DatabaseDump::NO_GDPR_DUMP => sprintf(
+                    'gdpr-dump is not installed on %s at %s. Install it there, see the README of magesync, or set'
+                    . ' db.gdpr_dump in %s.',
+                    $host->name,
+                    Ssh::displayPath($host, $config->db->gdprDump),
+                    ProjectConfig::FILE_NAME
+                ),
+                DatabaseDump::NO_CONNECTION => sprintf(
+                    'No database connection in %s/app/etc/env.php on %s.',
+                    Ssh::displayPath($host, ''),
+                    $host->name
+                ),
+                default => sprintf(
+                    "The dump failed (exit code %d):\n%s",
+                    $result->exitCode,
+                    $result->error !== '' ? $result->error : 'no error message'
+                ),
+            });
+            return self::FAILURE;
+        }
+
+        $files = SnapshotStore::files($partial);
+        $manifest = [
+            'created_at' => $time->format(DATE_ATOM),
+            'magesync_version' => Application::VERSION,
+            'host' => ['name' => $host->name, 'ssh' => $host->ssh, 'port' => $host->port, 'app_path' => $host->appPath],
+            'revision' => ['release_path' => $revision?->releasePath, 'commit' => $revision?->commit, 'subject' => $revision?->subject],
+            'db' => [
+                'config' => $config->db->config,
+                'config_sha256' => hash('sha256', $dbConfig->yaml),
+                'config_committed' => $committed,
+                'templates' => $dbConfig->templates(),
+                'gdpr_dump' => Ssh::displayPath($host, $config->db->gdprDump),
+                'warnings' => $result->error !== '' ? $result->error : null,
+            ],
+            'total_size' => array_sum(array_column($files, 'size')),
+            'duration_seconds' => round(microtime(true) - $started, 1),
+            'files' => $files,
+        ];
+        file_put_contents(
+            $partial . '/' . SnapshotStore::MANIFEST,
+            json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n"
+        );
+
+        $snapshot = $store->finish($partial);
+        $removed = $store->prune($config->db->keep);
+
+        $io->newLine();
+        if ($result->error !== '') {
+            $io->warning(array_merge(['gdpr-dump wrote:'], explode("\n", $result->error)));
+        }
+        $io->definitionList(
+            ['Host' => sprintf('%s (%s)', $host->name, $host->ssh . ($host->port !== null ? ':' . $host->port : ''))],
+            ['Dump' => $snapshot . '/' . self::DUMP_FILE],
+            ['Size' => Helper::formatMemory($result->size) . ' (gzip)'],
+            ['Deployed commit' => $revision?->commit !== null ? trim($revision->commit . ' ' . $revision->subject) : 'unknown'],
+            ['Duration' => sprintf('%.1f s', $manifest['duration_seconds'])],
+        );
+        if ($removed !== []) {
+            $io->text(sprintf('Removed %d old dump(s), keeping %d: %s', count($removed), $config->db->keep, implode(', ', $removed)));
+        }
+
+        return self::SUCCESS;
+    }
+
+    private function runDump(
+        DatabaseDump $dump,
+        Host $host,
+        string $gdprDump,
+        GdprDumpConfig $dbConfig,
+        string $target,
+        SymfonyStyle $io,
+        OutputInterface $output
+    ): DumpResult {
+        $io->text(sprintf('  gdpr-dump: %s', Ssh::displayPath($host, $gdprDump)));
+
+        if (!$output->isDecorated()) {
+            $result = $dump->run($host, $gdprDump, $dbConfig, $target, fn (int $size) => null);
+            $io->text('    ' . Helper::formatMemory($result->size));
+            return $result;
+        }
+
+        $indicator = new ProgressIndicator($output, 'normal', 100, ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']);
+        $indicator->start('connecting');
+        $lastUpdate = 0.0;
+        $result = $dump->run($host, $gdprDump, $dbConfig, $target, function (int $size) use ($indicator, &$lastUpdate) {
+            if (microtime(true) - $lastUpdate >= 0.1) {
+                $indicator->setMessage($size > 0 ? Helper::formatMemory($size) . ' (gzip)' : 'dumping');
+                $indicator->advance();
+                $lastUpdate = microtime(true);
+            }
+        });
+        $indicator->finish(Helper::formatMemory($result->size) . ' (gzip)');
+
+        return $result;
+    }
+
+    /**
+     * Whether the file is committed as it is: false when it has local changes or is not in git, null without git.
+     */
+    private function isCommitted(string $rootDir, string $file): ?bool
+    {
+        $status = new Process(['git', 'status', '--porcelain', '--', $file], $rootDir);
+        $status->run();
+        if (!$status->isSuccessful()) {
+            return null;
+        }
+
+        $tracked = new Process(['git', 'ls-files', '--error-unmatch', '--', $file], $rootDir);
+        $tracked->run();
+
+        return $tracked->isSuccessful() && trim($status->getOutput()) === '';
     }
 
     /**

@@ -19,7 +19,8 @@ final class ProjectConfig
         public readonly array $presets,
         public readonly array $files,
         public readonly string $dest = self::DEFAULT_DEST,
-        public readonly int $keep = self::DEFAULT_KEEP
+        public readonly int $keep = self::DEFAULT_KEEP,
+        public readonly DbConfig $db = new DbConfig()
     ) {
     }
 
@@ -40,6 +41,14 @@ final class ProjectConfig
         }
 
         return $this->hosts[$name];
+    }
+
+    /**
+     * The gdpr-dump config of the project.
+     */
+    public function dbConfigFile(): string
+    {
+        return $this->rootDir . '/' . $this->db->config;
     }
 
     public function destDir(): string

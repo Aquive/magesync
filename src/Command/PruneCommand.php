@@ -17,7 +17,7 @@ final class PruneCommand extends ProjectCommand
     {
         $this
             ->addArgument('host', InputArgument::OPTIONAL, 'Host from .magesync.yml; all hosts when not passed')
-            ->addOption('keep', 'k', InputOption::VALUE_REQUIRED, 'Snapshots to keep per host; default: keep in .magesync.yml')
+            ->addOption('keep', 'k', InputOption::VALUE_REQUIRED, 'Snapshots to keep per host, of logs and of databases; default: keep and db.keep in .magesync.yml')
             ->addOption('yes', 'y', InputOption::VALUE_NONE, 'Remove without asking');
     }
 
@@ -25,11 +25,12 @@ final class PruneCommand extends ProjectCommand
     {
         $io = new SymfonyStyle($input, $output);
         $config = $this->loadConfig();
-        $keep = $input->getOption('keep') !== null ? (int) $input->getOption('keep') : $config->keep;
-        if ($keep < 0) {
+        $keepOption = $input->getOption('keep') !== null ? (int) $input->getOption('keep') : null;
+        if ($keepOption !== null && $keepOption < 0) {
             $io->error('--keep must be 0 or more');
             return self::FAILURE;
         }
+        $keep = ['logs' => $keepOption ?? $config->keep, 'db' => $keepOption ?? $config->db->keep];
 
         $hosts = $input->getArgument('host') !== null
             ? [$config->host((string) $input->getArgument('host'))]
@@ -38,19 +39,21 @@ final class PruneCommand extends ProjectCommand
         $stores = [];
         $rows = [];
         foreach ($hosts as $host) {
-            $store = new SnapshotStore($config->destDir() . '/logs/' . $host->name);
-            foreach (array_keys($store->prunable($keep)) as $name) {
-                $rows[] = [$host->name, $name];
+            foreach ($keep as $kind => $count) {
+                $store = new SnapshotStore($config->destDir() . '/' . $kind . '/' . $host->name);
+                foreach (array_keys($store->prunable($count)) as $name) {
+                    $rows[] = [$host->name, $kind, $name];
+                }
+                $stores[] = [$store, $count];
             }
-            $stores[] = $store;
         }
 
         if ($rows === []) {
-            $io->text(sprintf('Nothing to remove, at most %d snapshot(s) per host.', $keep));
+            $io->text(sprintf('Nothing to remove, at most %d snapshot(s) of logs and %d of databases per host.', $keep['logs'], $keep['db']));
             return self::SUCCESS;
         }
 
-        $io->table(['Host', 'Snapshot to remove'], $rows);
+        $io->table(['Host', 'What', 'Snapshot to remove'], $rows);
 
         if (!$input->getOption('yes')) {
             if (!$input->isInteractive()) {
@@ -62,8 +65,8 @@ final class PruneCommand extends ProjectCommand
             }
         }
 
-        foreach ($stores as $store) {
-            $store->prune($keep);
+        foreach ($stores as [$store, $count]) {
+            $store->prune($count);
         }
         $io->success(sprintf('Removed %d snapshot(s).', count($rows)));
 

@@ -10,7 +10,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
-#[AsCommand(name: 'snapshots', description: 'List the pulled snapshots, of one host or of all hosts')]
+#[AsCommand(name: 'snapshots', description: 'List the pulled snapshots of logs and databases, of one host or of all hosts')]
 final class SnapshotsCommand extends ProjectCommand
 {
     protected function configure(): void
@@ -28,17 +28,20 @@ final class SnapshotsCommand extends ProjectCommand
 
         $rows = [];
         foreach ($hosts as $host) {
-            foreach ((new SnapshotStore($config->destDir() . '/logs/' . $host->name))->all() as $snapshot) {
-                $rows[] = [
-                    $host->name,
-                    $snapshot->name,
-                    $snapshot->commit() !== null ? substr($snapshot->commit(), 0, 9) : 'unknown',
-                    $this->shorten($snapshot->commitSubject() ?? '', 50),
-                    $snapshot->since() ?? 'all files',
-                    count($snapshot->manifest['files'] ?? []),
-                    Helper::formatMemory($snapshot->totalSize()),
-                    $snapshot->hasErrors() ? '<comment>incomplete</comment>' : 'ok',
-                ];
+            foreach (['logs', 'db'] as $kind) {
+                foreach ((new SnapshotStore($config->destDir() . '/' . $kind . '/' . $host->name))->all() as $snapshot) {
+                    $rows[] = [
+                        $host->name,
+                        $kind,
+                        $snapshot->name,
+                        $snapshot->commit() !== null ? substr($snapshot->commit(), 0, 9) : 'unknown',
+                        $this->shorten($snapshot->commitSubject() ?? '', 50),
+                        $kind === 'db' ? '' : $snapshot->since() ?? 'all files',
+                        count($snapshot->manifest['files'] ?? []),
+                        Helper::formatMemory($snapshot->totalSize()),
+                        $snapshot->hasErrors() ? '<comment>incomplete</comment>' : 'ok',
+                    ];
+                }
             }
         }
 
@@ -47,8 +50,8 @@ final class SnapshotsCommand extends ProjectCommand
             return self::SUCCESS;
         }
 
-        $io->table(['Host', 'Snapshot', 'Commit', 'Commit message', 'Since', 'Files', 'Size', 'Status'], $rows);
-        $io->text(sprintf('In %s/logs/<host>/<snapshot>', $config->destDir()));
+        $io->table(['Host', 'What', 'Snapshot', 'Commit', 'Commit message', 'Since', 'Files', 'Size', 'Status'], $rows);
+        $io->text(sprintf('In %s/<logs or db>/<host>/<snapshot>', $config->destDir()));
 
         return self::SUCCESS;
     }

@@ -25,6 +25,22 @@ class ConfigLoaderTest extends TestCase
         $this->assertSame('magesync', $config->dest);
         $this->assertSame(10, $config->keep);
         $this->assertSame('/project/magesync', $config->destDir());
+        $this->assertSame('/project/gdpr-dump.yaml', $config->dbConfigFile());
+        $this->assertSame('~/bin/gdpr-dump', $config->db->gdprDump);
+        $this->assertSame(3, $config->db->keep);
+    }
+
+    public function testReadsTheDbSection(): void
+    {
+        $config = (new ConfigLoader())->fromArray(self::VALID + ['db' => [
+            'config' => 'dev/gdpr-dump.yaml',
+            'gdpr_dump' => 'vendor/bin/gdpr-dump',
+            'keep' => 5,
+        ]], '/project');
+
+        $this->assertSame('/project/dev/gdpr-dump.yaml', $config->dbConfigFile());
+        $this->assertSame('vendor/bin/gdpr-dump', $config->db->gdprDump);
+        $this->assertSame(5, $config->db->keep);
     }
 
     public function testFindsTheConfigInAParentDirectory(): void
@@ -58,6 +74,10 @@ class ConfigLoaderTest extends TestCase
             'wildcard in a file' => [$host([]) + ['logs' => ['files' => ['var/log/*.log']]], 'logs.files must be a list of paths'],
             'invalid preset name' => [$host([]) + ['logs' => ['presets' => ['Magento 2']]], 'logs.presets must be a list of preset names'],
             'keep zero' => [$host([]) + ['keep' => 0], 'keep must be a number'],
+            'unknown db key' => [$host([]) + ['db' => ['command' => 'id']], 'db: unknown key "command"'],
+            'db config outside the project' => [$host([]) + ['db' => ['config' => '../gdpr.yaml']], 'db.config must be a file inside the project'],
+            'command in gdpr_dump' => [$host([]) + ['db' => ['gdpr_dump' => '~/bin/gdpr-dump; id']], 'db.gdpr_dump must be the path'],
+            'db keep zero' => [$host([]) + ['db' => ['keep' => 0]], 'db.keep must be a number'],
         ];
     }
 

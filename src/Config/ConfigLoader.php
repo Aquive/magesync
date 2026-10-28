@@ -10,9 +10,10 @@ use Symfony\Component\Yaml\Yaml;
  */
 final class ConfigLoader
 {
-    private const TOP_KEYS = ['hosts', 'logs', 'dest', 'keep'];
+    private const TOP_KEYS = ['hosts', 'logs', 'db', 'dest', 'keep'];
     private const HOST_KEYS = ['ssh', 'app_path', 'port'];
     private const LOG_KEYS = ['presets', 'files'];
+    private const DB_KEYS = ['config', 'gdpr_dump', 'keep'];
 
     /**
      * Finds the nearest .magesync.yml from $dir upwards.
@@ -72,6 +73,8 @@ final class ConfigLoader
         // Without a logs section, a project gets the Magento logs
         [$presets, $files] = $this->logs($data['logs'] ?? ['presets' => ['magento']], $errors);
 
+        $db = $this->db($data['db'] ?? [], $errors);
+
         $dest = $data['dest'] ?? ProjectConfig::DEFAULT_DEST;
         if (!Rules::isProjectDir($dest)) {
             $errors[] = 'dest must be a directory inside the project, such as "magesync"';
@@ -86,7 +89,7 @@ final class ConfigLoader
             throw ConfigException::invalid($file, $errors);
         }
 
-        return new ProjectConfig($rootDir, $hosts, $presets, $files, rtrim($dest, '/'), $keep);
+        return new ProjectConfig($rootDir, $hosts, $presets, $files, rtrim($dest, '/'), $keep, $db);
     }
 
     /**
@@ -166,5 +169,36 @@ final class ConfigLoader
         }
 
         return [array_values($presets), array_values($files)];
+    }
+
+    private function db(mixed $db, array &$errors): DbConfig
+    {
+        if (!is_array($db)) {
+            $errors[] = 'db must have config, gdpr_dump and/or keep';
+            return new DbConfig();
+        }
+        foreach (array_diff(array_keys($db), self::DB_KEYS) as $key) {
+            $errors[] = sprintf('db: unknown key "%s", allowed: %s', $key, implode(', ', self::DB_KEYS));
+        }
+
+        $config = $db['config'] ?? DbConfig::DEFAULT_CONFIG;
+        $gdprDump = $db['gdpr_dump'] ?? DbConfig::DEFAULT_GDPR_DUMP;
+        $keep = $db['keep'] ?? DbConfig::DEFAULT_KEEP;
+
+        if (!Rules::isProjectDir($config) || str_ends_with($config, '/')) {
+            $errors[] = 'db.config must be a file inside the project, such as "gdpr-dump.yaml"';
+        }
+        if (!Rules::isPath($gdprDump) || str_ends_with($gdprDump, '/')) {
+            $errors[] = 'db.gdpr_dump must be the path of gdpr-dump on the server, such as "~/bin/gdpr-dump"';
+        }
+        if (!is_int($keep) || $keep < 1 || $keep > 1000) {
+            $errors[] = 'db.keep must be a number from 1 to 1000';
+        }
+
+        return new DbConfig(
+            is_string($config) ? $config : DbConfig::DEFAULT_CONFIG,
+            is_string($gdprDump) ? $gdprDump : DbConfig::DEFAULT_GDPR_DUMP,
+            is_int($keep) ? $keep : DbConfig::DEFAULT_KEEP
+        );
     }
 }

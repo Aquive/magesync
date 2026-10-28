@@ -4,6 +4,7 @@ namespace Magesync;
 
 use Magesync\Config\ConfigLoader;
 use Magesync\Config\GlobalConfig;
+use Magesync\Db\DatabaseDump;
 use Magesync\Preset\PresetRegistry;
 use Magesync\Remote\Ssh;
 use Magesync\Sync\ChangedFiles;
@@ -24,6 +25,7 @@ final class Services
     public readonly RsyncCommand $rsync;
     public readonly RevisionReader $revisionReader;
     public readonly ChangedFiles $changedFiles;
+    public readonly DatabaseDump $databaseDump;
 
     public function __construct(?GlobalConfig $globalConfig = null)
     {
@@ -35,5 +37,6 @@ final class Services
         $this->rsync = RsyncCommand::fromEnvironment($this->ssh);
         $this->revisionReader = new RevisionReader($this->ssh);
         $this->changedFiles = new ChangedFiles($this->ssh);
+        $this->databaseDump = new DatabaseDump($this->ssh);
     }
 }

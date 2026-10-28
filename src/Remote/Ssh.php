@@ -62,11 +62,20 @@ final class Ssh
      */
     public function run(Host $host, string $script, int $timeout = 60): Process
     {
-        $process = new Process([$this->sshBinary, ...$this->options($host), $host->ssh, $script]);
+        $process = $this->process($host, $script);
         $process->setTimeout($timeout);
         $process->run();
 
         return $process;
+    }
+
+    /**
+     * A process for a script on the host, not started yet. Callers build it from fixed commands and escapeshellarg()
+     * values only.
+     */
+    public function process(Host $host, string $script): Process
+    {
+        return new Process([$this->sshBinary, ...$this->options($host), $host->ssh, $script]);
     }
 
     /**

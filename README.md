@@ -1,16 +1,17 @@
 # magesync
 
-Pulls the logs of a server into the project you are working on, the same way for every project. Every pull is a
-snapshot that records which commit was deployed on the server, with its commit message.
+Pulls the logs and an anonymized database dump of a server into the project you are working on, the same way for
+every project. Every pull is a snapshot that records which commit was deployed on the server, with its commit message.
 
 ```bash
 cd ~/boxes/my-shop
 magesync init          # creates .magesync.yml, with the hosts of deploy.php when there is one
 magesync pull          # asks the host and what to pull
+magesync pull production db   # an anonymized database dump, made with gdpr-dump on the server
 magesync snapshots     # what is pulled, when, and which commit ran
 ```
 
-Database and media sync are planned (see Roadmap).
+Importing the dump locally and media sync are planned (see Roadmap).
 
 ## Install
 
@@ -65,8 +66,12 @@ logs:
   files:                              # extra files, or directories ending with /
     - var/log/debug/                  # relative: in app_path
     - /var/log/php-fpm/error.log      # absolute: a server path
+db:                                   # all optional, these are the defaults
+  config: gdpr-dump.yaml              # the gdpr-dump config in the project
+  gdpr_dump: ~/bin/gdpr-dump          # gdpr-dump on the server
+  keep: 3                             # dumps per host
 dest: magesync                        # directory in the project, added to .gitignore
-keep: 10                              # snapshots per host
+keep: 10                              # snapshots of logs per host
 ```
 
 The file is meant to be committed: it holds no secrets. Keys and passwords stay in `~/.ssh`.
@@ -119,6 +124,73 @@ counter of the files and size pulled so far. A log that is rotated while it is p
 the hourly nginx rotation on Hypernode) is skipped with a note; the pull still succeeds. A source that does not exist
 on the server is reported as missing and does not fail the pull; any other error does.
 
+## Database
+
+`magesync pull production db` makes an anonymized dump with [gdpr-dump](https://github.com/Smile-SA/gdpr-dump) on the
+server and saves it as `<dest>/db/<host>/<date>T<time>/dump.sql.gz`. The data is anonymized before it leaves the
+server. Nothing is written to the server:
+
+- The gdpr-dump config of the project goes to gdpr-dump through stdin, as it is in your working copy.
+- A small PHP script on the server reads the database connection from `app/etc/env.php`, adds it to the config and
+  runs gdpr-dump. So the password is not in the project, in a file on the server, or in the arguments of a process.
+- The dump comes back through stdout, compressed with gzip on the server.
+
+### On the server, once
+
+gdpr-dump 5 needs PHP 8.1 or newer with PDO MySQL, which a Magento server has. Install it in the home directory of
+the ssh user (no root needed, also on Hypernode):
+
+```bash
+mkdir -p ~/bin
+curl -sSL -o ~/bin/gdpr-dump https://github.com/Smile-SA/gdpr-dump/releases/download/5.0.7/gdpr-dump.phar
+php ~/bin/gdpr-dump --version
+```
+
+Elsewhere, set `db.gdpr_dump`: absolute, in the home directory (`~/`), or relative to `app_path`.
+
+### gdpr-dump.yaml
+
+Commit `gdpr-dump.yaml` in the project root. It is the default for everyone, and moves along with the code: a module
+that adds a table with personal data adds its converters in the same commit.
+
+```yaml
+extends: 'magento2'
+version: '2.4.7'          # update with a Magento upgrade
+
+tables:
+    # Only recent orders and quotes, a full history takes long and is large
+    sales_order:
+        where: 'created_at > date_sub(now(), interval 60 day)'
+    quote:
+        where: 'created_at > date_sub(now(), interval 60 day)'
+
+    # Keep your own admin accounts
+    admin_user:
+        skip_conversion_if: 'strpos({{email}}, "@example.com") !== false'
+
+    # Own tables with personal data
+    my_custom_table:
+        converters:
+            email: { converter: 'randomizeEmail', unique: true }
+```
+
+See the [gdpr-dump wiki](https://github.com/Smile-SA/gdpr-dump/wiki) for converters, filters and the templates. Also
+check what the payment methods of the shop store in `additional_information`: the template anonymizes only part of it.
+
+For one dump with other settings, such as 120 days instead of 60, change the file without committing it. The
+manifest records the config (`config_sha256`, and `config_committed: false`), and the snapshot keeps a copy of it.
+
+Because the config is sent through stdin, magesync refuses a config that:
+
+- has a `database` section: the connection comes from `app/etc/env.php`.
+- sets `dump.output` or `dump.compress`: the dump goes to stdout and magesync compresses it. Both are deprecated in
+  gdpr-dump anyway.
+- extends a file instead of a built-in template such as `magento2`: gdpr-dump looks for it next to the config, which
+  is `/dev/stdin`.
+
+gdpr-dump 5 stops when the config names a column that the database does not have. The config of a branch that adds a
+column, used before that branch is deployed, fails with that error.
+
 ## Presets
 
 | Preset | Pulls | Directory in a snapshot |
@@ -149,14 +221,16 @@ A project config decides which servers magesync connects to with your ssh key, a
   value with `escapeshellarg()`, and local commands run without a shell.
 - **New or changed configs need approval**, like direnv: after a clone or a change to `.magesync.yml`, magesync shows
   the hosts and asks before connecting (`magesync trust`). Approvals are hashes in `~/.config/magesync/trusted.json`.
+  The same goes for `gdpr-dump.yaml`: it runs on the server and decides which personal data leaves it, so a new or
+  changed one is shown and asked for once, also after your own change.
 - **Pulled data stays out of git.** The destination is added to `.gitignore`, and old snapshots are pruned.
-- **Pull only.** magesync never writes to a server.
+- **Pull only.** magesync never writes to a server. gdpr-dump is installed on the server by you, once.
 
 ## Roadmap
 
 1. Logs (this version), with `--since`.
-2. Database: a stripped dump with n98-magerun2 over ssh, imported into the local environment (MageBox or DDEV), with
-   fixed post-import steps such as local base URLs. See also the npm tool mage-db-sync.
+2. Database: an anonymized dump with gdpr-dump (this version). Next: import it into the local environment (MageBox or
+   DDEV), with fixed post-import steps such as local base URLs. See also the npm tool mage-db-sync.
 3. Media: a copy without the cache folders, or an nginx fallback to the server instead of a copy (see `mage sync` of
    GrimLink/mage).
 4. Presets for other platforms.
@@ -165,7 +239,8 @@ A project config decides which servers magesync connects to with your ssh key, a
 ## Development
 
 ```bash
-composer test     # unit tests, and integration tests with the real rsync and a fake ssh (tests/fixtures/fake-ssh)
+composer test     # unit tests, and integration tests with the real rsync, a fake ssh (tests/fixtures/fake-ssh) and a
+                  # fake gdpr-dump (tests/fixtures/fake-gdpr-dump)
 composer build    # tools/box, run with PHP 8.2+
 ```
 
