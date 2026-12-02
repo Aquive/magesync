@@ -139,6 +139,36 @@ class PullTest extends TestCase
         $this->assertFileExists($this->snapshots()[1] . '/magento-logs/exception.log', 'the previous snapshot keeps it');
     }
 
+    public function testLinksALogThatRotationRenamed(): void
+    {
+        $this->trust();
+        file_put_contents($this->serverLogs . '/access.log.3.gz', 'oldest');
+
+        foreach ([[], ['--since' => '1d']] as $options) {
+            $this->pull($options);
+            sleep(1);
+            // Hourly rotation on the server: every rotated log moves up one number, with its size and time
+            rename($this->serverLogs . '/access.log.3.gz', $this->serverLogs . '/access.log.4.gz');
+            rename($this->serverLogs . '/access.log.2.gz', $this->serverLogs . '/access.log.3.gz');
+            $this->pull($options);
+
+            [$newest, $previous] = $this->snapshots();
+            $this->assertSame('oldest', file_get_contents($newest . '/server-nginx/access.log.4.gz'));
+            $this->assertSame(
+                fileinode($previous . '/server-nginx/access.log.3.gz'),
+                fileinode($newest . '/server-nginx/access.log.4.gz'),
+                'the renamed log is a hard link, not pulled again'
+            );
+            $this->assertSame(fileinode($previous . '/server-nginx/access.log.2.gz'), fileinode($newest . '/server-nginx/access.log.3.gz'));
+            $this->assertFileDoesNotExist($newest . '/server-nginx/access.log.2.gz');
+
+            // The next round starts from the same names
+            rename($this->serverLogs . '/access.log.3.gz', $this->serverLogs . '/access.log.2.gz');
+            rename($this->serverLogs . '/access.log.4.gz', $this->serverLogs . '/access.log.3.gz');
+            sleep(1);
+        }
+    }
+
     public function testDoesNotKeepTheFilesOfThePreviousSnapshotForAMissingSource(): void
     {
         $this->trust();
@@ -348,10 +378,10 @@ class PullTest extends TestCase
         $this->assertSame(0, $this->command('trust')->execute(['--yes' => true], ['interactive' => false]));
     }
 
-    private function pull(): void
+    private function pull(array $options = []): void
     {
         $tester = $this->command('pull');
-        $this->assertSame(0, $tester->execute(['host' => 'production'], ['interactive' => false]), $tester->getDisplay());
+        $this->assertSame(0, $tester->execute(['host' => 'production'] + $options, ['interactive' => false]), $tester->getDisplay());
     }
 
     /**

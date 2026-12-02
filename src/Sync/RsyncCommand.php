@@ -28,7 +28,7 @@ final class RsyncCommand
     }
 
     /**
-     * @param string|null $filesFrom A local file with the paths to pull, relative to baseDir() (see ChangedFiles)
+     * @param string|null $filesFrom A local file with the paths to pull, relative to baseDir() (see RemoteFiles)
      * @return string[]
      */
     public function build(Host $host, Source $source, string $targetDir, ?string $filesFrom = null): array

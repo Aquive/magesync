@@ -58,13 +58,67 @@ class StoresTest extends TestCase
         symlink($secret, $previous . '/link');
         symlink($secret . '/id_rsa', $previous . '/key.log');
 
-        SnapshotStore::linkFiles($previous, $this->dir . '/new', ['logs/system.log', 'link/id_rsa', '../secret/id_rsa', 'key.log']);
+        touch($previous . '/logs/system.log', 1000);
+        SnapshotStore::linkFiles($previous, $this->dir . '/new', [
+            ['path' => 'logs/system.log', 'size' => 3, 'mtime' => 1000],
+            ['path' => 'link/id_rsa', 'size' => 3, 'mtime' => 0],
+            ['path' => '../secret/id_rsa', 'size' => 3, 'mtime' => 0],
+            ['path' => 'key.log', 'size' => 3, 'mtime' => 0],
+            // With the size and time of system.log, so they would match it under their own name
+            ['path' => 'logs/../../escaped.log', 'size' => 3, 'mtime' => 1000],
+            ['path' => '/tmp/absolute.log', 'size' => 3, 'mtime' => 1000],
+        ]);
 
         $this->assertFileExists($this->dir . '/new/logs/system.log');
         $this->assertSame(fileinode($previous . '/logs/system.log'), fileinode($this->dir . '/new/logs/system.log'));
         $this->assertFileDoesNotExist($this->dir . '/new/link/id_rsa', 'not through a symlinked directory');
         $this->assertFileDoesNotExist($this->dir . '/secret/../new/secret/id_rsa');
         $this->assertFileDoesNotExist($this->dir . '/new/key.log', 'not a symlinked file');
+        $this->assertFileDoesNotExist($this->dir . '/escaped.log', 'a name of the server stays inside the snapshot');
+        $this->assertFileDoesNotExist($this->dir . '/new/tmp/absolute.log');
+    }
+
+    public function testLinksARenamedFileByItsSizeAndTime(): void
+    {
+        // Hourly rotation: access.log.1.gz became access.log.2.gz, and access.log.2.gz became access.log.3.gz
+        $previous = $this->dir . '/previous';
+        mkdir($previous);
+        file_put_contents($previous . '/access.log.1.gz', 'newer');
+        touch($previous . '/access.log.1.gz', 2000);
+        file_put_contents($previous . '/access.log.2.gz', 'older!');
+        touch($previous . '/access.log.2.gz', 1000);
+        file_put_contents($previous . '/system.log', 'line 1');
+
+        SnapshotStore::linkFiles($previous, $this->dir . '/new', [
+            ['path' => 'access.log.2.gz', 'size' => 5, 'mtime' => 2000],
+            ['path' => 'access.log.3.gz', 'size' => 6, 'mtime' => 1000],
+            ['path' => 'system.log', 'size' => 12, 'mtime' => time()],
+            ['path' => 'access.log', 'size' => 4, 'mtime' => time()],
+        ]);
+
+        $this->assertSame(fileinode($previous . '/access.log.1.gz'), fileinode($this->dir . '/new/access.log.2.gz'), 'same size and time under the new name');
+        $this->assertSame(fileinode($previous . '/access.log.2.gz'), fileinode($this->dir . '/new/access.log.3.gz'));
+        $this->assertSame(fileinode($previous . '/system.log'), fileinode($this->dir . '/new/system.log'), 'a grown log is the basis for a delta');
+        $this->assertFileDoesNotExist($this->dir . '/new/access.log', 'nothing to start from');
+        $this->assertFileDoesNotExist($this->dir . '/new/access.log.1.gz', 'only the files of the server');
+    }
+
+    public function testLinksByTheSizeAndTimeOnlyALogOfTheSameName(): void
+    {
+        $previous = $this->dir . '/previous';
+        mkdir($previous);
+        foreach (['access.log' => 'GET /', 'error.log.1' => 'one', 'error.log.2' => 'two'] as $name => $content) {
+            file_put_contents($previous . '/' . $name, $content);
+            touch($previous . '/' . $name, 1000);
+        }
+
+        SnapshotStore::linkFiles($previous, $this->dir . '/new', [
+            ['path' => 'access.log.1', 'size' => 5, 'mtime' => 1000],
+            ['path' => 'error.log.3', 'size' => 3, 'mtime' => 1000],
+        ]);
+
+        $this->assertFileDoesNotExist($this->dir . '/new/access.log.1', 'another log with the same size and time');
+        $this->assertFileDoesNotExist($this->dir . '/new/error.log.3', 'two logs could be it');
     }
 
     public function testAddsTheDestinationToGitignoreOnce(): void

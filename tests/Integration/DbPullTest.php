@@ -66,7 +66,15 @@ class DbPullTest extends TestCase
 
         $snapshot = $this->snapshots()[0];
         $dump = (string) gzdecode((string) file_get_contents($snapshot . '/dump.sql.gz'));
-        $this->assertStringContainsString('-- arguments: --no-interaction /dev/stdin', $dump, 'the config through stdin');
+        $this->assertMatchesRegularExpression('#^-- file: (/\S+/magesync-[0-9a-f]{16}/gdpr-dump\.yaml) 600 700$#m', $dump, 'private');
+        preg_match('#^-- file: (\S+)#m', $dump, $file);
+        $this->assertStringContainsString('-- arguments: --no-interaction ' . $file[1], $dump);
+        $this->assertFileDoesNotExist($file[1], 'removed after the dump');
+        $this->assertDirectoryDoesNotExist(dirname($file[1]));
+
+        preg_match('#^-- as written: (\S+)#m', $dump, $written);
+        $this->assertStringNotContainsString('secret', (string) base64_decode($written[1]), 'the connection through the environment');
+        $this->assertStringContainsString('%env(MAGESYNC_DB_PASSWORD)%', (string) base64_decode($written[1]));
 
         $received = Yaml::parse(substr($dump, strpos($dump, 'extends:')));
         $this->assertSame(
@@ -96,7 +104,7 @@ class DbPullTest extends TestCase
 
         $refused = $this->command('pull');
         $this->assertSame(1, $refused->execute(['host' => 'production', 'what' => 'db'], ['interactive' => false]));
-        $this->assertStringContainsString('gdpr-dump.yaml is new or changed', $refused->getDisplay());
+        $this->assertStringContainsString('gdpr-dump.yaml is new or changed', (string) preg_replace('/\s+/', ' ', $refused->getDisplay()));
         $this->assertStringContainsString('interval 120 day', $refused->getDisplay(), 'shows the config');
 
         $asked = $this->command('pull');
@@ -145,7 +153,45 @@ class DbPullTest extends TestCase
         $tester = $this->command('pull');
         $this->assertSame(1, $tester->execute(['host' => 'production', 'what' => 'db'], ['interactive' => false]));
 
-        $this->assertStringContainsString('gdpr-dump is not installed on production at ~/bin/gdpr-dump', $tester->getDisplay());
+        $display = preg_replace('/\s+/', ' ', $tester->getDisplay());
+        $this->assertStringContainsString('gdpr-dump is not installed on production at ~/bin/gdpr-dump', $display);
+        $this->assertStringContainsString(
+            'mkdir -p ~/bin && curl -fsSL -o ~/bin/gdpr-dump https://github.com/Smile-SA/gdpr-dump/releases/download/5.0.7/gdpr-dump.phar && php ~/bin/gdpr-dump --version',
+            $display
+        );
+    }
+
+    /**
+     * @return array<string, array{string, string}> The file at ~/bin/gdpr-dump, and what the error shows of it
+     */
+    public static function brokenGdprDumps(): array
+    {
+        return [
+            'a page instead of the phar' => ["<html><body>Not Found</body></html>\n", 'Not Found'],
+            'a phar that fails' => ["<?php\nfwrite(STDERR, \"gdpr-dump requires PHP 8.1 or newer\\n\");\nexit(1);\n", 'requires PHP 8.1 or newer'],
+        ];
+    }
+
+    /**
+     * @dataProvider brokenGdprDumps
+     */
+    public function testExplainsAGdprDumpThatDoesNotWork(string $file, string $shown): void
+    {
+        file_put_contents($this->home . '/bin/gdpr-dump', $file);
+        $this->trust();
+
+        $tester = $this->command('pull');
+        $this->assertSame(1, $tester->execute(['host' => 'production', 'what' => 'db'], ['interactive' => false]));
+
+        $display = preg_replace('/\s+/', ' ', $tester->getDisplay());
+        $this->assertStringContainsString('gdpr-dump at ~/bin/gdpr-dump on production does not work', $display);
+        $this->assertStringContainsString($shown, $display);
+        $this->assertMatchesRegularExpression('/with PHP \d+\.\d+/', $display, 'the PHP version of the server');
+        $this->assertStringContainsString(
+            'mkdir -p ~/bin && curl -fsSL -o ~/bin/gdpr-dump https://github.com/Smile-SA/gdpr-dump/releases/download/5.0.7/gdpr-dump.phar && php ~/bin/gdpr-dump --version',
+            $display
+        );
+        $this->assertSame([], glob($this->project . '/magesync/db/production/*'), 'no partial snapshot left');
     }
 
     public function testRefusesAConfigThatCannotBeSentSafely(): void

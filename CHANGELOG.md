@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- A log that rotation renamed, such as the hourly nginx logs on Hypernode (`access.log.2.gz` becomes
+  `access.log.3.gz`), is no longer pulled again in full: it is linked from the previous snapshot under its new name.
+  This needs `perl` on the server, as the list of files now comes with their size and time.
+- `pull <host> db` checks gdpr-dump on the server with `--version` first. A file that is not gdpr-dump, such as the
+  page of a failed download, no longer ends up as the dump, and a gdpr-dump that fails, such as with PHP below 8.1,
+  shows its error with the command to install it.
+
 ## [0.2.0] - 2026-12-02
 
 ### Added

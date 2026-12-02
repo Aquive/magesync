@@ -1,7 +1,14 @@
 <?php
-// Stands in for gdpr-dump.phar in the tests: writes its arguments and the config it read as the "dump", or fails like
-// gdpr-dump does for a config with "fail: true"
-$config = (string) file_get_contents(end($argv));
+// Stands in for gdpr-dump.phar in the tests: writes its arguments, the file it got and the config with the %env()%
+// placeholders filled in, like gdpr-dump does, as the "dump". Fails like gdpr-dump does for a config with "fail: true",
+// and answers --version like gdpr-dump.
+if (in_array('--version', $argv, true)) {
+    echo "GdprDump 5.0.7\n";
+    exit(0);
+}
+
+$file = end($argv);
+$config = (string) file_get_contents($file);
 
 if (str_contains($config, 'fail: true')) {
     fwrite(STDERR, "The table \"missing_table\" is not defined in the database.\n");
@@ -10,4 +17,10 @@ if (str_contains($config, 'fail: true')) {
 
 echo "-- fake dump\n";
 echo '-- arguments: ' . implode(' ', array_slice($argv, 1)) . "\n";
-echo $config;
+printf("-- file: %s %o %o\n", $file, fileperms($file) & 0777, fileperms(dirname($file)) & 0777);
+echo '-- as written: ' . base64_encode($config) . "\n";
+echo preg_replace_callback(
+    '/%env\(([A-Z_]+)\)%/',
+    fn (array $match) => substr((string) json_encode((string) getenv($match[1]), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 1, -1),
+    $config
+);

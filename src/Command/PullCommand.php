@@ -105,9 +105,7 @@ HELP);
 
         if ($input->getOption('dry-run')) {
             foreach ($sources as $source) {
-                if ($since !== null) {
-                    $io->text('ssh ' . $host->ssh . ' ' . escapeshellarg($this->services->changedFiles->script($host, $source, $since)));
-                }
+                $io->text('ssh ' . $host->ssh . ' ' . escapeshellarg($this->services->remoteFiles->script($host, $source, $since)));
                 $io->text(implode(' ', array_map('escapeshellarg', $this->services->rsync->build(
                     $host,
                     $source,
@@ -256,10 +254,20 @@ HELP);
             $store->discard($partial);
             $io->error(match ($result->exitCode) {
                 DatabaseDump::NO_GDPR_DUMP => sprintf(
-                    'gdpr-dump is not installed on %s at %s. Install it there, see the README of magesync, or set'
-                    . ' db.gdpr_dump in %s.',
+                    'gdpr-dump is not installed on %s at %s. To install it, run this on the server as %s (or set'
+                    . ' db.gdpr_dump in %s):',
                     $host->name,
                     Ssh::displayPath($host, $config->db->gdprDump),
+                    $host->ssh,
+                    ProjectConfig::FILE_NAME
+                ),
+                DatabaseDump::BROKEN_GDPR_DUMP => sprintf(
+                    "gdpr-dump at %s on %s does not work:\n%s\ngdpr-dump 5 needs PHP 8.1 or newer. To install it again, run"
+                    . ' this on the server as %s (or set db.gdpr_dump in %s):',
+                    Ssh::displayPath($host, $config->db->gdprDump),
+                    $host->name,
+                    $result->error !== '' ? $result->error : 'no error message',
+                    $host->ssh,
                     ProjectConfig::FILE_NAME
                 ),
                 DatabaseDump::NO_CONNECTION => sprintf(
@@ -273,6 +281,11 @@ HELP);
                     $result->error !== '' ? $result->error : 'no error message'
                 ),
             });
+            if (in_array($result->exitCode, [DatabaseDump::NO_GDPR_DUMP, DatabaseDump::BROKEN_GDPR_DUMP], true)) {
+                // On its own line, outside the error block, so it can be copied in one piece
+                $output->writeln(DatabaseDump::installCommand($host, $config->db->gdprDump), OutputInterface::OUTPUT_RAW);
+                $output->writeln('');
+            }
             return self::FAILURE;
         }
 
@@ -399,31 +412,32 @@ HELP);
 
         $io->text(sprintf('  %s: %s', $label, Ssh::displayPath($host, $source->path)));
 
+        // The files of the server with their size and time, to start from the previous snapshot
+        try {
+            $remote = $this->services->remoteFiles->list($host, $source, $since);
+        } catch (MissingSourceException $exception) {
+            $io->text('    <comment>not found</comment>');
+            return ['status' => 'missing', 'message' => $exception->getMessage()] + $result;
+        } catch (\RuntimeException $exception) {
+            $io->text('    <error>failed</error>');
+            return ['status' => 'failed', 'message' => $exception->getMessage()] + $result;
+        }
+
         $filesFrom = null;
         if ($since !== null) {
-            try {
-                $changed = $this->services->changedFiles->list($host, $source, $since);
-            } catch (MissingSourceException $exception) {
-                $io->text('    <comment>not found</comment>');
-                return ['status' => 'missing', 'message' => $exception->getMessage()] + $result;
-            } catch (\RuntimeException $exception) {
-                $io->text('    <error>failed</error>');
-                return ['status' => 'failed', 'message' => $exception->getMessage()] + $result;
-            }
-
-            if ($changed === []) {
+            if ($remote === []) {
                 $io->text(sprintf('    no changes since %s', $since->from->format('Y-m-d H:i')));
                 return ['message' => 'no changes in the period'] + $result;
             }
 
             $filesFrom = (string) tempnam(sys_get_temp_dir(), 'magesync-files-');
-            file_put_contents($filesFrom, implode("\n", $changed) . "\n");
+            file_put_contents($filesFrom, implode("\n", array_column($remote, 'path')) . "\n");
         }
 
         // Start from the previous snapshot, so rsync transfers only what changed
         $previousDir = $previous !== null ? $previous->dir . '/' . $source->localDir() : null;
         if ($previousDir !== null && is_dir($previousDir)) {
-            SnapshotStore::linkFiles($previousDir, $target, $since !== null ? $changed : null);
+            SnapshotStore::linkFiles($previousDir, $target, $remote);
         }
 
         try {

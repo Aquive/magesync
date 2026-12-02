@@ -115,33 +115,51 @@ final class SnapshotStore
     }
 
     /**
-     * Fills $to with hard links to the files of $from (or only $only, paths relative to $from). rsync then uses them
-     * as the basis for a delta: a grown log costs only its new part. rsync writes a changed file to a new file and
-     * renames it, so the file in $from never changes. Falls back to a copy on another filesystem.
+     * Fills $to with hard links to files of $from, for the files of the server in $remote. rsync then uses them as the
+     * basis for a delta: a grown log costs only its new part. rsync writes a changed file to a new file and renames it,
+     * so the file in $from never changes. Falls back to a copy on another filesystem.
      *
-     * @param string[]|null $only
+     * A file of $from with the same size and time as the file of the server is linked under the name it has on the
+     * server, so rsync skips it: rotation renames a log (access.log.2.gz becomes access.log.3.gz) without changing it.
+     * It has to be in the same directory with the same name apart from numbers, and be the only such file, as rsync
+     * would take it for the file of the server. Otherwise the file with the same name is linked, which may have grown.
+     *
+     * @param array<int, array{path: string, size: int, mtime: int}> $remote Paths relative to $from
      */
-    public static function linkFiles(string $from, string $to, ?array $only = null): void
+    public static function linkFiles(string $from, string $to, array $remote): void
     {
-        // Only real files inside $from: the paths of $only come from the server, and the previous snapshot can hold
-        // symlinks made by rsync, so a path is never trusted to stay inside $from on its own
+        // Only real files inside $from: the paths come from the server, and the previous snapshot can hold symlinks
+        // made by rsync, so a path is never trusted to stay inside $from on its own
         $base = realpath($from);
         if ($base === false) {
             return;
         }
-        $paths = array_column(self::files($base), 'path');
-        if ($only !== null) {
-            $paths = array_values(array_intersect($paths, $only));
+        $byPath = [];
+        $bySizeAndTime = [];
+        foreach (self::files($base) as $file) {
+            $source = $base . '/' . $file['path'];
+            if (is_link($source) || realpath($source) !== $source) {
+                continue;
+            }
+            $byPath[$file['path']] = $file;
+            $bySizeAndTime[self::rotationKey($file)][] = $file;
         }
 
-        foreach ($paths as $path) {
-            $source = $base . '/' . $path;
-            $real = realpath($source);
-            if (is_link($source) || $real === false || $real !== $source || !is_file($real)) {
+        foreach ($remote as $file) {
+            // The name comes from the server: it stays inside $to
+            if (!self::isSafePath($file['path'])) {
+                continue;
+            }
+            $same = $byPath[$file['path']] ?? null;
+            $match = $same !== null && $same['size'] === $file['size'] && $same['mtime'] === $file['mtime']
+                ? $same
+                : self::only($bySizeAndTime[self::rotationKey($file)] ?? []) ?? $same;
+            if ($match === null) {
                 continue;
             }
 
-            $target = $to . '/' . $path;
+            $real = $base . '/' . $match['path'];
+            $target = $to . '/' . $file['path'];
             if (!is_dir(dirname($target))) {
                 mkdir(dirname($target), 0700, true);
             }
@@ -150,6 +168,36 @@ final class SnapshotStore
                 touch($target, (int) filemtime($real));
             }
         }
+    }
+
+    /**
+     * The same for a log before and after rotation renamed it: its directory, its name without numbers, size and time.
+     *
+     * @param array{path: string, size: int, mtime: int} $file
+     */
+    private static function rotationKey(array $file): string
+    {
+        return implode("\0", [
+            dirname($file['path']),
+            preg_replace('/\d+/', '#', basename($file['path'])),
+            $file['size'],
+            $file['mtime'],
+        ]);
+    }
+
+    /**
+     * @template T
+     * @param T[] $candidates
+     * @return T|null
+     */
+    private static function only(array $candidates): mixed
+    {
+        return count($candidates) === 1 ? $candidates[0] : null;
+    }
+
+    private static function isSafePath(string $path): bool
+    {
+        return $path !== '' && !str_starts_with($path, '/') && !in_array('..', explode('/', $path), true);
     }
 
     /**

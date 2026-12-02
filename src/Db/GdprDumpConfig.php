@@ -10,9 +10,9 @@ use Symfony\Component\Yaml\Yaml;
  * The gdpr-dump config of the project. It is sent as it is to gdpr-dump on the server with every dump, so the dump
  * follows the config in your working copy, also when you changed it without committing.
  *
- * gdpr-dump reads it from stdin, and magesync adds the database connection of app/etc/env.php on the server and takes
- * the dump from stdout. So the config leaves out the database and the output, and extends only built-in templates:
- * gdpr-dump looks for other files relative to the config, which is /dev/stdin.
+ * magesync adds the database connection of app/etc/env.php on the server and takes the dump from stdout. So the config
+ * leaves out the database and the output, and extends only built-in templates: gdpr-dump looks for other files
+ * relative to the config, which is in a temporary directory on the server.
  */
 final class GdprDumpConfig
 {
@@ -74,7 +74,7 @@ YAML;
         foreach (is_array($extends) ? $extends : [$extends] as $template) {
             if (!is_string($template) || preg_match(self::TEMPLATE, $template) !== 1) {
                 $errors[] = 'extends can only name built-in templates such as magento2: the config reaches gdpr-dump'
-                    . ' through stdin, where it cannot find other files';
+                    . ' in a temporary directory, where it cannot find other files';
                 break;
             }
         }
