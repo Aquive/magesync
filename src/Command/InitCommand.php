@@ -168,6 +168,7 @@ final class InitCommand extends Command
         foreach ($hosts as $host) {
             if (str_contains($host['ssh'], 'hypernode')) {
                 $detected[] = 'nginx';
+                $detected[] = 'hypernode-incidents';
                 break;
             }
         }

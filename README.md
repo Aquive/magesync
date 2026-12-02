@@ -198,8 +198,10 @@ column, used before that branch is deployed, fails with that error.
 | `magento` | `var/log/` | `magento-logs/` |
 | `magento-reports` | `var/report/`, can be many files | `magento-reports/` |
 | `nginx` | `/var/log/nginx/access.log*` and `error.log*`, rotated files included | `nginx-logs/` |
+| `hypernode-incidents` | `~/incidents/`: a directory per moment PHP-FPM stopped responding, with the process list, running MySQL queries and what the PHP-FPM workers were doing | `hypernode-incidents/` |
 
-An own preset gets a directory with its own name.
+An own preset gets a directory with its own name. For a host on Hypernode, `magesync init` suggests `nginx` and
+`hypernode-incidents` as well.
 
 Own presets go in `~/.config/magesync/config.yml` (or `$XDG_CONFIG_HOME/magesync/config.yml`):
 

@@ -36,6 +36,12 @@ final class PresetRegistry
                 'dir' => 'nginx-logs',
                 'description' => 'Nginx access and error logs in /var/log/nginx (as on Hypernode), rotated files included',
             ],
+            'hypernode-incidents' => [
+                'sources' => [new Source('hypernode-incidents', '~/incidents/')],
+                'label' => 'Hypernode incidents',
+                'dir' => 'hypernode-incidents',
+                'description' => 'Hypernode incidents: ~/incidents, the state of the server each time PHP-FPM stopped responding',
+            ],
         ];
 
         foreach ($this->globalConfig->presets() as $name => $sources) {

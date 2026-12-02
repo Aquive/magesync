@@ -41,6 +41,14 @@ class PresetRegistryTest extends TestCase
         );
     }
 
+    public function testPullsTheHypernodeIncidentsFromTheHomeDirectory(): void
+    {
+        $sources = $this->registry()->sourcesFor($this->config(['hypernode-incidents'], []));
+
+        $this->assertSame(['~/incidents/'], array_map(fn ($source) => $source->path, $sources));
+        $this->assertSame(['hypernode-incidents'], array_map(fn ($source) => $source->localDir(), $sources));
+    }
+
     public function testLimitsToTheChosenSources(): void
     {
         $sources = $this->registry()->sourcesFor($this->config(['magento', 'nginx'], ['var/log/debug.log']), ['files']);

@@ -297,6 +297,7 @@ class PullTest extends TestCase
         $this->assertStringContainsString('port: 2222', $config);
         $this->assertStringContainsString('- magento', $config);
         $this->assertStringContainsString('- nginx', $config);
+        $this->assertStringContainsString('- hypernode-incidents', $config);
         $this->assertStringContainsString('Skipped host "dynamic"', $tester->getDisplay(), 'a computed hostname is skipped');
         $this->assertStringNotContainsString('dynamic', $config);
 
