@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.2.0] - 2026-12-02
+
+### Added
+- Preset `hypernode-incidents`: pulls `~/incidents/`, where Hypernode writes the state of the server each time
+  PHP-FPM stops responding. `magesync init` suggests it, next to `nginx`, for a host on Hypernode.
+
+## [0.1.0] - 2026-10-28
+
+### Added
+- `magesync pull <host>`: pull the logs of a server into a snapshot in the project, with the hosts and presets of
+  `.magesync.yml`. `magesync init` writes that file, reading the hosts of `deploy.php` when there is one.
+- Built-in presets `magento` (`var/log/`), `magento-reports` (`var/report/`) and `nginx` (`/var/log/nginx/`), and own
+  presets in `~/.config/magesync/config.yml`. Each preset gets its own snapshot directory, such as `magento-logs/`.
+- `--since` to pull only the files changed since a moment, and `--only` to pull some of the sources.
+- Each pull starts from hard links to the previous snapshot, so a grown log transfers only its new part.
+- Progress and the full server path of each source during a pull, and the host in the summary. The manifest records
+  the deployed commit and its message.
+- `magesync pull <host> db`: an anonymized database dump made with gdpr-dump on the server, with the
+  `gdpr-dump.yaml` of the project.
+- `magesync snapshots` and `magesync prune`, with `db.keep` for the number of dumps per host.
+- `magesync trust`: a new or changed `.magesync.yml` or `gdpr-dump.yaml` needs approval before magesync connects.
+
+[Unreleased]: https://github.com/Aquive/magesync/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Aquive/magesync/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/Aquive/magesync/releases/tag/v0.1.0

@@ -12,7 +12,7 @@ use Symfony\Component\Console\Application as ConsoleApplication;
 
 final class Application extends ConsoleApplication
 {
-    public const VERSION = '0.1.0';
+    public const VERSION = '0.2.0';
 
     /** Replaced with the git version when the phar is built (box.json: git-version) */
     public const BUILD_VERSION = '@package_version@';
