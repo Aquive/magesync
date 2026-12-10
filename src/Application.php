@@ -2,7 +2,9 @@
 
 namespace Magesync;
 
+use Magesync\Command\DbCommand;
 use Magesync\Command\InitCommand;
+use Magesync\Command\LogsCommand;
 use Magesync\Command\PresetsCommand;
 use Magesync\Command\PruneCommand;
 use Magesync\Command\PullCommand;
@@ -25,7 +27,9 @@ final class Application extends ConsoleApplication
 
         $this->addCommands([
             new InitCommand($services),
-            new PullCommand($services),
+            new LogsCommand($services),
+            new DbCommand($services),
+            new PullCommand(),
             new SnapshotsCommand($services),
             new PruneCommand($services),
             new TrustCommand($services),

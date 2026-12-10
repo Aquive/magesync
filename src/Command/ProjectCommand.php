@@ -2,8 +2,10 @@
 
 namespace Magesync\Command;
 
+use Magesync\Config\Host;
 use Magesync\Config\ProjectConfig;
 use Magesync\Services;
+use Magesync\Sync\Revision;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Question\ChoiceQuestion;
@@ -45,5 +47,27 @@ abstract class ProjectCommand extends Command
         }
 
         return (string) $io->askQuestion(new ChoiceQuestion('Host', $names, $names[0]));
+    }
+
+    /**
+     * The deployed release and commit on the host, shown and recorded in the manifest; null when it cannot be read.
+     */
+    protected function readRevision(Host $host, SymfonyStyle $io): ?Revision
+    {
+        try {
+            $revision = $this->services->revisionReader->read($host);
+            $io->text(sprintf(
+                '  Deployed commit on the server: %s%s%s',
+                $revision->commit !== null ? substr($revision->commit, 0, 9) : 'unknown',
+                $revision->releasePath !== null ? sprintf(' (release %s)', basename($revision->releasePath)) : '',
+                $revision->subject !== null ? ' ' . $revision->subject : ''
+            ));
+
+            return $revision;
+        } catch (\RuntimeException $exception) {
+            $io->warning(sprintf('Could not read the commit on %s: %s', $host->name, $exception->getMessage()));
+
+            return null;
+        }
     }
 }

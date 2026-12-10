@@ -11,7 +11,7 @@ use Symfony\Component\Console\Tester\CommandTester;
  * Pulls with the real rsync from a "server" in a temporary directory. tests/fixtures/fake-ssh stands in for ssh: it
  * runs the remote side of rsync and the remote commands locally, in $FAKE_REMOTE_HOME.
  */
-class PullTest extends TestCase
+class LogsTest extends TestCase
 {
     private const COMMIT = '149063c1c0123456789abcdef0123456789abcde';
 
@@ -81,7 +81,7 @@ class PullTest extends TestCase
 
     public function testRefusesAConfigThatIsNotApproved(): void
     {
-        $tester = $this->command('pull');
+        $tester = $this->command('logs');
 
         $this->assertSame(1, $tester->execute(['host' => 'production'], ['interactive' => false]));
         $this->assertStringContainsString('magesync trust', $tester->getDisplay());
@@ -92,7 +92,7 @@ class PullTest extends TestCase
     {
         $this->trust();
 
-        $tester = $this->command('pull');
+        $tester = $this->command('logs');
         $this->assertSame(0, $tester->execute(['host' => 'production'], ['interactive' => false]), $tester->getDisplay());
 
         $snapshot = $this->snapshots()[0];
@@ -176,7 +176,7 @@ class PullTest extends TestCase
         sleep(1);
         exec('rm -rf ' . escapeshellarg($this->serverLogs));
 
-        $tester = $this->command('pull');
+        $tester = $this->command('logs');
         $this->assertSame(0, $tester->execute(['host' => 'production'], ['interactive' => false]), $tester->getDisplay());
 
         $this->assertSame([], glob($this->snapshots()[0] . '/server-nginx/*'));
@@ -186,7 +186,7 @@ class PullTest extends TestCase
     {
         $this->writeConfig(2, ['acceptance' => ['ssh' => 'app@shopacc', 'app_path' => '/nowhere']]);
 
-        $tester = $this->command('pull');
+        $tester = $this->command('logs');
         $tester->setInputs(['yes', 'production', '1', '']);
         $this->assertSame(0, $tester->execute([]), $tester->getDisplay());
 
@@ -202,7 +202,7 @@ class PullTest extends TestCase
     {
         $this->trust();
 
-        $tester = $this->command('pull');
+        $tester = $this->command('logs');
         $tester->setInputs(['', '']);
         $this->assertSame(0, $tester->execute(['host' => 'production']), $tester->getDisplay());
 
@@ -216,7 +216,7 @@ class PullTest extends TestCase
     {
         $this->trust();
 
-        $tester = $this->command('pull');
+        $tester = $this->command('logs');
         $tester->setInputs(['9', 'magento,2', '']);
         $this->assertSame(0, $tester->execute(['host' => 'production']), $tester->getDisplay());
 
@@ -232,7 +232,7 @@ class PullTest extends TestCase
         touch($this->home . '/shop/current/var/log/exception.log', strtotime('-3 days'));
         touch($this->serverLogs . '/access.log.2.gz', strtotime('-3 days'));
 
-        $tester = $this->command('pull');
+        $tester = $this->command('logs');
         $this->assertSame(0, $tester->execute(['host' => 'production', '--since' => '1d'], ['interactive' => false]), $tester->getDisplay());
 
         $snapshot = $this->snapshots()[0];
@@ -253,7 +253,7 @@ class PullTest extends TestCase
         touch($this->serverLogs . '/access.log', strtotime('-3 days'));
         touch($this->serverLogs . '/access.log.2.gz', strtotime('-3 days'));
 
-        $tester = $this->command('pull');
+        $tester = $this->command('logs');
         $this->assertSame(0, $tester->execute(['host' => 'production', '--since' => '2h'], ['interactive' => false]), $tester->getDisplay());
 
         $this->assertStringContainsString('no changes in the period', $tester->getDisplay());
@@ -264,7 +264,7 @@ class PullTest extends TestCase
         $this->trust();
         touch($this->home . '/shop/current/var/log/exception.log', strtotime('-3 days'));
 
-        $tester = $this->command('pull');
+        $tester = $this->command('logs');
         $tester->setInputs(['1', 'last week', '2d']);
         $this->assertSame(0, $tester->execute(['host' => 'production']), $tester->getDisplay());
 
@@ -278,7 +278,7 @@ class PullTest extends TestCase
 
         $this->expectExceptionMessage('--since: "soon" is not a period or date');
 
-        $this->command('pull')->execute(['host' => 'production', '--since' => 'soon'], ['interactive' => false]);
+        $this->command('logs')->execute(['host' => 'production', '--since' => 'soon'], ['interactive' => false]);
     }
 
     public function testTreatsARotatedLogAsAWarning(): void
@@ -287,7 +287,7 @@ class PullTest extends TestCase
         $this->setEnv('MAGESYNC_RSYNC', (string) realpath(__DIR__ . '/../fixtures/rsync-vanished'));
 
         try {
-            $tester = $this->command('pull');
+            $tester = $this->command('logs');
             $this->assertSame(0, $tester->execute(['host' => 'production', '-o' => ['magento']], ['interactive' => false]), $tester->getDisplay());
         } finally {
             putenv('MAGESYNC_RSYNC');
@@ -300,12 +300,25 @@ class PullTest extends TestCase
         $this->assertFileExists($this->snapshots()[0] . '/magento-logs/system.log');
     }
 
+    public function testPullIsADeprecatedAliasOfLogs(): void
+    {
+        $this->writeConfig(2);
+        $this->trust();
+
+        $tester = $this->command('pull');
+        $this->assertSame(0, $tester->execute(['host' => 'production', '--only' => ['magento']], ['interactive' => false]), $tester->getDisplay());
+
+        $this->assertStringContainsString('"magesync pull" is deprecated and will be removed in 1.0. Use: magesync logs production', $tester->getDisplay());
+        $this->assertFileExists($this->snapshots()[0] . '/magento-logs/system.log');
+        $this->assertDirectoryDoesNotExist($this->snapshots()[0] . '/server-nginx', '--only is passed on');
+    }
+
     public function testNeedsTheHostWithoutATerminal(): void
     {
         $this->writeConfig(2, ['acceptance' => ['ssh' => 'app@shopacc', 'app_path' => '/nowhere']]);
         $this->trust();
 
-        $tester = $this->command('pull');
+        $tester = $this->command('logs');
 
         $this->assertSame(1, $tester->execute([], ['interactive' => false]));
         $this->assertStringContainsString('Pass a host: production, acceptance', $tester->getDisplay());
@@ -380,7 +393,7 @@ class PullTest extends TestCase
 
     private function pull(array $options = []): void
     {
-        $tester = $this->command('pull');
+        $tester = $this->command('logs');
         $this->assertSame(0, $tester->execute(['host' => 'production'] + $options, ['interactive' => false]), $tester->getDisplay());
     }
 

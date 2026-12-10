@@ -5,8 +5,8 @@ pull is a snapshot that records which commit was deployed, with its message.
 
 ```bash
 magesync init                 # creates .magesync.yml, with the hosts of deploy.php when there is one
-magesync pull                 # asks the host and what to pull
-magesync pull production db   # an anonymized database dump, made with gdpr-dump on the server
+magesync logs                 # asks the host and which logs to pull
+magesync db production         # an anonymized database dump, made with gdpr-dump on the server
 magesync snapshots            # what is pulled, when, and which commit ran
 magesync presets              # the built-in and own presets
 ```
@@ -26,12 +26,13 @@ cp build/magesync.phar ~/bin/magesync
 ## Usage
 
 What is not passed as an argument or option is asked in a terminal. Without a terminal, or with `-n`, magesync uses
-the defaults (`pull` takes everything) or stops with what is missing. `--dry-run` shows the ssh and rsync commands of a
-pull without running them.
+the defaults (`logs` takes everything) or stops with what is missing. `--dry-run` shows the ssh and rsync commands of a
+pull without running them. `magesync pull` still works, but is deprecated: `pull <host>` is `logs <host>` and
+`pull <host> db` is `db <host>`. It will be removed in 1.0.
 
 ```bash
-magesync pull production --all -n
-magesync pull production -o magento -o files --since 2d
+magesync logs production --all -n
+magesync logs production -o magento -o files --since 2d
 magesync init -n --host production --ssh app@shop.hypernode.io --app-path '~/shop/current' -p magento -p nginx
 magesync prune --keep 3 --yes   # all hosts, logs and dumps; without --keep: keep and db.keep
 magesync trust --yes            # approve a new or changed config without a terminal (see Security)
@@ -114,14 +115,14 @@ commit from Deployer's `REVISION` file (or git) and the commit message from git 
 
 ## Database
 
-`magesync pull production db` runs [gdpr-dump](https://github.com/Smile-SA/gdpr-dump) on the server and saves
-`<dest>/db/<host>/<date>T<time>/dump.sql.gz` (`--only` and `--since` are for logs only). The data is anonymized before it leaves the server. The project config
+`magesync db production` runs [gdpr-dump](https://github.com/Smile-SA/gdpr-dump) on the server and saves
+`<dest>/db/<host>/<date>T<time>/dump.sql.gz`. Without a host it asks one when there are several. The data is anonymized before it leaves the server. The project config
 goes over stdin and is written to a private temporary directory for the duration of the dump. The connection is read
 from `app/etc/env.php` and passed only in gdpr-dump's environment, never in a file or process argument. The dump comes
 back gzipped over stdout.
 
 Install gdpr-dump once on the server, in the ssh user's home (no root needed). When it is missing or does not work
-(`gdpr-dump --version` fails, such as after a failed download or with PHP below 8.1), `pull <host> db` shows why and
+(`gdpr-dump --version` fails, such as after a failed download or with PHP below 8.1), `db <host>` shows why and
 prints this command:
 
 ```bash

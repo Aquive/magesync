@@ -12,7 +12,7 @@ use Symfony\Component\Yaml\Yaml;
  * Dumps a database with a fake gdpr-dump (tests/fixtures/fake-gdpr-dump) on a "server" in a temporary directory.
  * tests/fixtures/fake-ssh stands in for ssh and runs the remote command locally, in $FAKE_REMOTE_HOME.
  */
-class DbPullTest extends TestCase
+class DbTest extends TestCase
 {
     private const PASSWORD = "it's \"secret\" \\ ü";
     private const GDPR_CONFIG = "extends: magento2\nversion: '2.4.7'\ntables:\n    sales_order:\n        where: 'created_at > date_sub(now(), interval 60 day)'\n";
@@ -95,6 +95,37 @@ class DbPullTest extends TestCase
         $this->assertStringContainsString('/magesync/', (string) file_get_contents($this->project . '/.gitignore'));
     }
 
+    public function testAsksTheHostInATerminal(): void
+    {
+        file_put_contents(
+            $this->project . '/.magesync.yml',
+            "hosts:\n  acceptance:\n    ssh: app@acc.example\n    app_path: /nowhere\n  production:\n    ssh: app@shop.example\n    app_path: '~/shop/current'\n"
+        );
+        $this->trust();
+
+        $tester = $this->command('db');
+        $tester->setInputs(['production']);
+        $this->assertSame(0, $tester->execute([]), $tester->getDisplay());
+
+        $this->assertStringContainsString('Host', $tester->getDisplay());
+        $this->assertFileExists($this->snapshots()[0] . '/dump.sql.gz');
+    }
+
+    public function testPullDbIsADeprecatedAliasOfDb(): void
+    {
+        $this->trust();
+
+        $tester = $this->command('pull');
+        $this->assertSame(0, $tester->execute(['host' => 'production', 'what' => 'db'], ['interactive' => false]), $tester->getDisplay());
+
+        $this->assertStringContainsString('Use: magesync db production', $tester->getDisplay());
+        $this->assertFileExists($this->snapshots()[0] . '/dump.sql.gz');
+
+        $refused = $this->command('pull');
+        $this->assertSame(1, $refused->execute(['host' => 'production', 'what' => 'db', '--since' => '2d'], ['interactive' => false]));
+        $this->assertStringContainsString('--only and --since are for logs only', $refused->getDisplay());
+    }
+
     public function testFollowsAChangeOfTheLocalConfigAfterApproval(): void
     {
         $this->trust();
@@ -102,14 +133,14 @@ class DbPullTest extends TestCase
         sleep(1);
         file_put_contents($this->project . '/gdpr-dump.yaml', str_replace('60 day', '120 day', self::GDPR_CONFIG));
 
-        $refused = $this->command('pull');
-        $this->assertSame(1, $refused->execute(['host' => 'production', 'what' => 'db'], ['interactive' => false]));
+        $refused = $this->command('db');
+        $this->assertSame(1, $refused->execute(['host' => 'production'], ['interactive' => false]));
         $this->assertStringContainsString('gdpr-dump.yaml is new or changed', (string) preg_replace('/\s+/', ' ', $refused->getDisplay()));
         $this->assertStringContainsString('interval 120 day', $refused->getDisplay(), 'shows the config');
 
-        $asked = $this->command('pull');
+        $asked = $this->command('db');
         $asked->setInputs(['yes']);
-        $this->assertSame(0, $asked->execute(['host' => 'production', 'what' => 'db']), $asked->getDisplay());
+        $this->assertSame(0, $asked->execute(['host' => 'production']), $asked->getDisplay());
         $this->assertStringContainsString('Dump the database of production with this config?', $asked->getDisplay());
         $this->assertStringContainsString('interval 120 day', (string) gzdecode((string) file_get_contents($this->snapshots()[0] . '/dump.sql.gz')));
 
@@ -137,8 +168,8 @@ class DbPullTest extends TestCase
         file_put_contents($this->project . '/gdpr-dump.yaml', self::GDPR_CONFIG . "fail: true\n");
         $this->trust();
 
-        $tester = $this->command('pull');
-        $this->assertSame(1, $tester->execute(['host' => 'production', 'what' => 'db'], ['interactive' => false]));
+        $tester = $this->command('db');
+        $this->assertSame(1, $tester->execute(['host' => 'production'], ['interactive' => false]));
 
         $this->assertStringContainsString('missing_table', $tester->getDisplay());
         $this->assertSame([], $this->snapshots());
@@ -150,8 +181,8 @@ class DbPullTest extends TestCase
         unlink($this->home . '/bin/gdpr-dump');
         $this->trust();
 
-        $tester = $this->command('pull');
-        $this->assertSame(1, $tester->execute(['host' => 'production', 'what' => 'db'], ['interactive' => false]));
+        $tester = $this->command('db');
+        $this->assertSame(1, $tester->execute(['host' => 'production'], ['interactive' => false]));
 
         $display = preg_replace('/\s+/', ' ', $tester->getDisplay());
         $this->assertStringContainsString('gdpr-dump is not installed on production at ~/bin/gdpr-dump', $display);
@@ -180,8 +211,8 @@ class DbPullTest extends TestCase
         file_put_contents($this->home . '/bin/gdpr-dump', $file);
         $this->trust();
 
-        $tester = $this->command('pull');
-        $this->assertSame(1, $tester->execute(['host' => 'production', 'what' => 'db'], ['interactive' => false]));
+        $tester = $this->command('db');
+        $this->assertSame(1, $tester->execute(['host' => 'production'], ['interactive' => false]));
 
         $display = preg_replace('/\s+/', ' ', $tester->getDisplay());
         $this->assertStringContainsString('gdpr-dump at ~/bin/gdpr-dump on production does not work', $display);
@@ -201,7 +232,7 @@ class DbPullTest extends TestCase
 
         $this->expectExceptionMessage('leave out dump.output');
 
-        $this->command('pull')->execute(['host' => 'production', 'what' => 'db'], ['interactive' => false]);
+        $this->command('db')->execute(['host' => 'production'], ['interactive' => false]);
     }
 
     public function testListsAndPrunesTheDumps(): void
@@ -247,8 +278,8 @@ class DbPullTest extends TestCase
 
     private function pull(): CommandTester
     {
-        $tester = $this->command('pull');
-        $this->assertSame(0, $tester->execute(['host' => 'production', 'what' => 'db'], ['interactive' => false]), $tester->getDisplay());
+        $tester = $this->command('db');
+        $this->assertSame(0, $tester->execute(['host' => 'production'], ['interactive' => false]), $tester->getDisplay());
 
         return $tester;
     }

@@ -91,7 +91,7 @@ final class InitCommand extends Command
 
         $io->success(sprintf('Created %s', $file));
         TrustGuard::show($config, $io);
-        $io->text(sprintf('Pull the logs with: magesync pull %s', array_key_first($hosts)));
+        $io->text(sprintf('Pull the logs with: magesync logs %s', array_key_first($hosts)));
 
         return self::SUCCESS;
     }

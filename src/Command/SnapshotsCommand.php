@@ -46,7 +46,7 @@ final class SnapshotsCommand extends ProjectCommand
         }
 
         if ($rows === []) {
-            $io->text('No snapshots yet. Pull with: magesync pull');
+            $io->text('No snapshots yet. Pull with: magesync logs or magesync db');
             return self::SUCCESS;
         }
 
