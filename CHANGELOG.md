@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-10
+
 ### Changed
 - `magesync logs [host]` pulls the logs and `magesync db [host]` a database dump, each with only its own options.
   Without arguments they ask the host, and `logs` also which logs and since when.
@@ -45,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `magesync snapshots` and `magesync prune`, with `db.keep` for the number of dumps per host.
 - `magesync trust`: a new or changed `.magesync.yml` or `gdpr-dump.yaml` needs approval before magesync connects.
 
-[Unreleased]: https://github.com/Aquive/magesync/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Aquive/magesync/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Aquive/magesync/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Aquive/magesync/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Aquive/magesync/releases/tag/v0.1.0
