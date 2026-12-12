@@ -12,6 +12,7 @@ final class Rules
     private const SSH = '/^([A-Za-z0-9][A-Za-z0-9._-]*@)?[A-Za-z0-9][A-Za-z0-9._-]*$/';
     private const PATH = '#^(~/|/)?([A-Za-z0-9_][A-Za-z0-9._-]*/)*([A-Za-z0-9_][A-Za-z0-9._-]*)?/?$#';
     private const PATTERN = '/^[A-Za-z0-9._*?\[\]-]+$/';
+    private const EXCLUDE = '#^/?[A-Za-z0-9._*?\[\]][A-Za-z0-9._*?\[\]-]*(/[A-Za-z0-9._*?\[\]][A-Za-z0-9._*?\[\]-]*)*/?$#';
 
     public static function isName(mixed $value): bool
     {
@@ -52,6 +53,17 @@ final class Rules
     public static function isPattern(mixed $value): bool
     {
         return is_string($value) && strlen($value) <= 255 && preg_match(self::PATTERN, $value) === 1;
+    }
+
+    /**
+     * An rsync exclude pattern, such as "/catalog/product/cache/" (anchored at the media directory) or "*.mp4".
+     */
+    public static function isExcludePattern(mixed $value): bool
+    {
+        return is_string($value)
+            && strlen($value) <= 255
+            && preg_match(self::EXCLUDE, $value) === 1
+            && !self::hasDotSegment(trim($value, '/'));
     }
 
     private static function hasDotSegment(string $path): bool

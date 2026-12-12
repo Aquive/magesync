@@ -43,6 +43,23 @@ class ConfigLoaderTest extends TestCase
         $this->assertSame(5, $config->db->keep);
     }
 
+    public function testReadsTheMediaSection(): void
+    {
+        $defaults = (new ConfigLoader())->fromArray(self::VALID, '/project')->media;
+        $this->assertSame('pub/media/', $defaults->path);
+        $this->assertNull($defaults->target, 'found in the project');
+        $this->assertSame([], $defaults->exclude);
+
+        $media = (new ConfigLoader())->fromArray(self::VALID + ['media' => [
+            'path' => '/data/web/media',
+            'target' => 'src/pub/media/',
+            'exclude' => ['/wysiwyg/video/', '*.mp4', '[Bb]ackup*'],
+        ]], '/project')->media;
+        $this->assertSame('/data/web/media/', $media->path);
+        $this->assertSame('src/pub/media', $media->target);
+        $this->assertSame(['/wysiwyg/video/', '*.mp4', '[Bb]ackup*'], $media->exclude);
+    }
+
     public function testFindsTheConfigInAParentDirectory(): void
     {
         $root = sys_get_temp_dir() . '/magesync-find-' . uniqid();
@@ -78,6 +95,13 @@ class ConfigLoaderTest extends TestCase
             'db config outside the project' => [$host([]) + ['db' => ['config' => '../gdpr.yaml']], 'db.config must be a file inside the project'],
             'command in gdpr_dump' => [$host([]) + ['db' => ['gdpr_dump' => '~/bin/gdpr-dump; id']], 'db.gdpr_dump must be the path'],
             'db keep zero' => [$host([]) + ['db' => ['keep' => 0]], 'db.keep must be a number'],
+            'unknown media key' => [$host([]) + ['media' => ['delete' => true]], 'media: unknown key "delete"'],
+            'media path with a command' => [$host([]) + ['media' => ['path' => 'pub/media; id']], 'media.path must be'],
+            'media path the home directory' => [$host([]) + ['media' => ['path' => '~/']], 'media.path must be'],
+            'media target outside the project' => [$host([]) + ['media' => ['target' => '../media']], 'media.target must be a directory inside'],
+            'media exclude option injection' => [$host([]) + ['media' => ['exclude' => ['--delete-excluded']]], 'media.exclude must be a list'],
+            'media exclude with a space' => [$host([]) + ['media' => ['exclude' => ['wysiwyg video']]], 'media.exclude must be a list'],
+            'media exclude parent directory' => [$host([]) + ['media' => ['exclude' => ['/../etc/']]], 'media.exclude must be a list'],
         ];
     }
 

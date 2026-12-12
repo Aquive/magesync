@@ -1,12 +1,14 @@
 # magesync
 
-Pulls the logs and an anonymized database dump of a server into your project, the same way for every project. Every
+Pulls the logs, an anonymized database dump and the media of a server into your project, the same way for every
+project. Every
 pull is a snapshot that records which commit was deployed, with its message.
 
 ```bash
 magesync init                 # creates .magesync.yml, with the hosts of deploy.php when there is one
 magesync logs                 # asks the host and which logs to pull
 magesync db production         # an anonymized database dump, made with gdpr-dump on the server
+magesync media production      # pub/media into the project, without caches and personal data
 magesync snapshots            # what is pulled, when, and which commit ran
 magesync presets              # the built-in and own presets
 ```
@@ -59,6 +61,10 @@ logs:
   files:                              # extra files, or directories ending with /
     - var/log/debug/                  # relative to app_path
     - /var/log/php-fpm/error.log      # absolute server path
+media:                                # optional, without it: pub/media/ into pub/media of the Magento root
+  exclude: ['/wysiwyg/video/']        # on top of the built-in excludes
+  # path: pub/media/                  # on the server: absolute, ~/ or relative to app_path
+  # target: src/pub/media             # in the project
 db:                                   # optional, these are the defaults
   config: gdpr-dump.yaml              # in the project
   gdpr_dump: ~/bin/gdpr-dump          # on the server: absolute, ~/ or relative to app_path
@@ -154,6 +160,22 @@ magesync refuses a config with a `database` section, with `dump.output` or `dump
 instead of a built-in template. gdpr-dump stops on a column the database does not have, so a branch's config fails
 until that branch is deployed.
 
+## Media
+
+`magesync media production` pulls `pub/media/` of `app_path` into `pub/media` of the Magento root in the project:
+the project root, or `src/`, `magento/`, `htdocs/`, `www/` or `web/`, whichever has `bin/magento` or `app/etc/env.php`.
+It needs no configuration. The shared media directory of Deployer is followed through the symlink in the release.
+
+- **Incremental.** rsync transfers only new and changed files, so after the first pull the next one takes seconds.
+- **Local files stay.** A file you added locally, or one deleted on the server, is kept. `--delete` makes the media a
+  mirror of the server, except the excluded directories.
+- **Without what Magento makes again**: `catalog/product/cache/`, `tmp/`, `captcha/` and `.thumbs*` directories.
+- **Without personal data**, like the database: `customer/` and `customer_address/` (files uploaded by customers),
+  `import/`, `export/`, `importexport/`, `analytics/` and `*.sql`/`*.sql.gz` files stay on the server.
+- `media.exclude` leaves out more, such as large videos. Patterns starting with `/` are anchored at the media directory.
+- When the media directory is not ignored by git yet, it is added to `.gitignore`. `magesync snapshots` shows the last
+  media pull of each host; `<dest>/media/<host>.json` records it.
+
 ## Security
 
 - **Config is data.** `.magesync.yml` is plain YAML, unknown keys are errors, and `deploy.php` is never run.
@@ -162,13 +184,13 @@ until that branch is deployed.
 - **Approval first**, like direnv: a new or changed `.magesync.yml` or `gdpr-dump.yaml` is shown and asked for before
   connecting (`magesync trust`; hashes in `~/.config/magesync/trusted.json`). Without a terminal, an unapproved
   config stops the command.
-- **Pulled data stays out of git**, and old snapshots are pruned.
+- **Pulled data stays out of git**, and old snapshots are pruned. Media files with personal data are never pulled.
 - **Pull only.** magesync never writes to a server.
 
 ## Roadmap
 
 1. Import the dump locally (MageBox or DDEV) with post-import steps such as base URLs.
-2. Media: a copy without cache folders, or an nginx fallback to the server.
+2. Media: an nginx fallback to the server, for shops whose media is too large to copy.
 3. Presets for other platforms.
 4. `self-update`.
 

@@ -45,13 +45,34 @@ final class SnapshotsCommand extends ProjectCommand
             }
         }
 
-        if ($rows === []) {
-            $io->text('No snapshots yet. Pull with: magesync logs or magesync db');
+        $media = [];
+        foreach ($hosts as $host) {
+            $file = $config->destDir() . '/media/' . $host->name . '.json';
+            $state = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
+            if (is_array($state)) {
+                $media[] = [
+                    $host->name,
+                    substr(str_replace('T', ' ', (string) ($state['pulled_at'] ?? '')), 0, 16),
+                    $state['target'] ?? '',
+                    isset($state['revision']['commit']) ? substr((string) $state['revision']['commit'], 0, 9) : 'unknown',
+                    sprintf('%d files, %s', $state['transferred_files'] ?? 0, Helper::formatMemory((int) ($state['transferred_size'] ?? 0))),
+                    ($state['status'] ?? '') === 'ok' ? 'ok' : '<comment>incomplete</comment>',
+                ];
+            }
+        }
+
+        if ($rows === [] && $media === []) {
+            $io->text('No snapshots yet. Pull with: magesync logs, magesync db or magesync media');
             return self::SUCCESS;
         }
 
-        $io->table(['Host', 'What', 'Snapshot', 'Commit', 'Commit message', 'Since', 'Files', 'Size', 'Status'], $rows);
-        $io->text(sprintf('In %s/<logs or db>/<host>/<snapshot>', $config->destDir()));
+        if ($rows !== []) {
+            $io->table(['Host', 'What', 'Snapshot', 'Commit', 'Commit message', 'Since', 'Files', 'Size', 'Status'], $rows);
+            $io->text(sprintf('In %s/<logs or db>/<host>/<snapshot>', $config->destDir()));
+        }
+        if ($media !== []) {
+            $io->table(['Host', 'Media pulled', 'Into', 'Commit', 'Transferred', 'Status'], $media);
+        }
 
         return self::SUCCESS;
     }

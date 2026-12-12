@@ -10,10 +10,11 @@ use Symfony\Component\Yaml\Yaml;
  */
 final class ConfigLoader
 {
-    private const TOP_KEYS = ['hosts', 'logs', 'db', 'dest', 'keep'];
+    private const TOP_KEYS = ['hosts', 'logs', 'db', 'media', 'dest', 'keep'];
     private const HOST_KEYS = ['ssh', 'app_path', 'port'];
     private const LOG_KEYS = ['presets', 'files'];
     private const DB_KEYS = ['config', 'gdpr_dump', 'keep'];
+    private const MEDIA_KEYS = ['path', 'target', 'exclude'];
 
     /**
      * Finds the nearest .magesync.yml from $dir upwards.
@@ -74,6 +75,7 @@ final class ConfigLoader
         [$presets, $files] = $this->logs($data['logs'] ?? ['presets' => ['magento']], $errors);
 
         $db = $this->db($data['db'] ?? [], $errors);
+        $media = $this->media($data['media'] ?? [], $errors);
 
         $dest = $data['dest'] ?? ProjectConfig::DEFAULT_DEST;
         if (!Rules::isProjectDir($dest)) {
@@ -89,7 +91,7 @@ final class ConfigLoader
             throw ConfigException::invalid($file, $errors);
         }
 
-        return new ProjectConfig($rootDir, $hosts, $presets, $files, rtrim($dest, '/'), $keep, $db);
+        return new ProjectConfig($rootDir, $hosts, $presets, $files, rtrim($dest, '/'), $keep, $db, $media);
     }
 
     /**
@@ -169,6 +171,40 @@ final class ConfigLoader
         }
 
         return [array_values($presets), array_values($files)];
+    }
+
+    private function media(mixed $media, array &$errors): MediaConfig
+    {
+        if (!is_array($media)) {
+            $errors[] = 'media must have path, target and/or exclude';
+            return new MediaConfig();
+        }
+        foreach (array_diff(array_keys($media), self::MEDIA_KEYS) as $key) {
+            $errors[] = sprintf('media: unknown key "%s", allowed: %s', $key, implode(', ', self::MEDIA_KEYS));
+        }
+
+        $path = $media['path'] ?? MediaConfig::DEFAULT_PATH;
+        $target = $media['target'] ?? null;
+        $exclude = $media['exclude'] ?? [];
+
+        if (!Rules::isPath($path) || in_array(trim((string) $path, '/'), ['', '~'], true)) {
+            $errors[] = 'media.path must be the media directory on the server, such as "pub/media/"';
+            $path = MediaConfig::DEFAULT_PATH;
+        }
+        if ($target !== null && !Rules::isProjectDir($target)) {
+            $errors[] = 'media.target must be a directory inside the project, such as "pub/media"';
+            $target = null;
+        }
+        if (!is_array($exclude) || array_filter($exclude, fn ($pattern) => !Rules::isExcludePattern($pattern)) !== []) {
+            $errors[] = 'media.exclude must be a list of rsync patterns, such as "/wysiwyg/video/" or "*.mp4"';
+            $exclude = [];
+        }
+
+        return new MediaConfig(
+            rtrim($path, '/') . '/',
+            $target !== null ? rtrim($target, '/') : null,
+            array_values($exclude)
+        );
     }
 
     private function db(mixed $db, array &$errors): DbConfig

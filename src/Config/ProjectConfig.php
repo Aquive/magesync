@@ -20,7 +20,8 @@ final class ProjectConfig
         public readonly array $files,
         public readonly string $dest = self::DEFAULT_DEST,
         public readonly int $keep = self::DEFAULT_KEEP,
-        public readonly DbConfig $db = new DbConfig()
+        public readonly DbConfig $db = new DbConfig(),
+        public readonly MediaConfig $media = new MediaConfig()
     ) {
     }
 

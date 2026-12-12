@@ -5,6 +5,7 @@ namespace Magesync;
 use Magesync\Config\ConfigLoader;
 use Magesync\Config\GlobalConfig;
 use Magesync\Db\DatabaseDump;
+use Magesync\Media\MediaSync;
 use Magesync\Preset\PresetRegistry;
 use Magesync\Remote\Ssh;
 use Magesync\Sync\RemoteFiles;
@@ -26,6 +27,7 @@ final class Services
     public readonly RevisionReader $revisionReader;
     public readonly RemoteFiles $remoteFiles;
     public readonly DatabaseDump $databaseDump;
+    public readonly MediaSync $mediaSync;
 
     public function __construct(?GlobalConfig $globalConfig = null)
     {
@@ -38,5 +40,6 @@ final class Services
         $this->revisionReader = new RevisionReader($this->ssh);
         $this->remoteFiles = new RemoteFiles($this->ssh);
         $this->databaseDump = new DatabaseDump($this->ssh);
+        $this->mediaSync = MediaSync::fromEnvironment($this->ssh);
     }
 }

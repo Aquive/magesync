@@ -57,6 +57,12 @@ final class TrustGuard
             implode(', ', array_merge($config->presets, $config->files)) ?: '-'
         ));
         $io->text(sprintf('Database: %s, sent to %s on the server', $config->db->config, $config->db->gdprDump));
+        $io->text(sprintf(
+            'Media: %s, into %s%s',
+            $config->media->path,
+            $config->media->target ?? 'pub/media of the Magento root',
+            $config->media->exclude !== [] ? sprintf(', also without %s', implode(', ', $config->media->exclude)) : ''
+        ));
         $io->newLine();
     }
 

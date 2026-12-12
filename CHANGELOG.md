@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `magesync media [host]`: pulls `pub/media/` of the server into `pub/media` of the Magento root in the project, which
+  it finds itself, without configuration. Incremental with rsync, and without what Magento makes again
+  (`catalog/product/cache/`, `tmp/`, `captcha/`, `.thumbs*`) or files with personal data (customer uploads,
+  `import/`, `export/`, `importexport/`, `analytics/`, SQL dumps). Local files are kept unless you pass `--delete`.
+  An optional `media` section in `.magesync.yml` sets `path`, `target` and extra `exclude` patterns.
+- `magesync snapshots` shows the last media pull of each host.
+
 ## [0.3.0] - 2026-12-10
 
 ### Changed
