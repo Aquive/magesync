@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `import/`, `export/`, `importexport/`, `analytics/`, SQL dumps). Local files are kept unless you pass `--delete`.
   An optional `media` section in `.magesync.yml` sets `path`, `target` and extra `exclude` patterns.
 - `magesync snapshots` shows the last media pull of each host.
+- `magesync snapshots` and `magesync prune` without a host ask which hosts in a terminal, with all hosts as default
+  (Enter). Without a terminal they still take all hosts.
+- `magesync init` offers "All of the below" when asking which logs to pull.
+
+### Security
+- `magesync media` refuses a media directory in the project that leads outside the project through a symlink, such
+  as one in a cloned repository, so rsync (and `--delete`) never writes or removes files elsewhere.
 
 ## [0.3.0] - 2026-12-10
 

@@ -62,7 +62,7 @@ HELP);
         $host = $config->host($hostName);
 
         $target = MediaSync::target($config);
-        $command = $this->services->mediaSync->build($host, $config, $config->rootDir . '/' . $target, (bool) $input->getOption('delete'));
+        $command = $this->services->mediaSync->build($host, $config, MediaSync::targetDir($config), (bool) $input->getOption('delete'));
 
         if ($input->getOption('dry-run')) {
             $io->text(implode(' ', array_map('escapeshellarg', $command)));

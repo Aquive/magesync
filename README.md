@@ -42,7 +42,7 @@ magesync trust --yes            # approve a new or changed config without a term
 
 | Question | Option |
 |---|---|
-| Host (skipped with one host) | `host` argument |
+| Host (skipped with one host; `snapshots` and `prune` offer all hosts) | `host` argument |
 | What to pull (Enter for all) | `--only`/`-o`, or `--all` |
 | Only files changed since: `30m`, `12h`, `2d`, `1w`, `2026-10-20 14:00` | `--since`/`-s` |
 
@@ -173,6 +173,8 @@ It needs no configuration. The shared media directory of Deployer is followed th
 - **Without personal data**, like the database: `customer/` and `customer_address/` (files uploaded by customers),
   `import/`, `export/`, `importexport/`, `analytics/` and `*.sql`/`*.sql.gz` files stay on the server.
 - `media.exclude` leaves out more, such as large videos. Patterns starting with `/` are anchored at the media directory.
+- A media directory that leads outside the project through a symlink is refused, so `--delete` cannot remove files
+  elsewhere.
 - When the media directory is not ignored by git yet, it is added to `.gitignore`. `magesync snapshots` shows the last
   media pull of each host; `<dest>/media/<host>.json` records it.
 

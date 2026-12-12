@@ -15,16 +15,14 @@ final class SnapshotsCommand extends ProjectCommand
 {
     protected function configure(): void
     {
-        $this->addArgument('host', InputArgument::OPTIONAL, 'Host from .magesync.yml; all hosts when not passed');
+        $this->addArgument('host', InputArgument::OPTIONAL, 'Host from .magesync.yml; asked when there are several, all hosts without a terminal');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
         $config = $this->loadConfig();
-        $hosts = $input->getArgument('host') !== null
-            ? [$config->host((string) $input->getArgument('host'))]
-            : array_values($config->hosts);
+        $hosts = $this->chooseHosts($config, $input, $io);
 
         $rows = [];
         foreach ($hosts as $host) {

@@ -50,6 +50,34 @@ abstract class ProjectCommand extends Command
     }
 
     /**
+     * The hosts to show or clean up: the host argument, or a choice in a terminal with "all hosts" as default. All
+     * hosts without a terminal, or with one host.
+     *
+     * @return Host[]
+     */
+    protected function chooseHosts(ProjectConfig $config, InputInterface $input, SymfonyStyle $io): array
+    {
+        $name = $input->getArgument('host');
+        if ($name !== null) {
+            return [$config->host((string) $name)];
+        }
+
+        if (count($config->hosts) === 1 || !$input->isInteractive()) {
+            return array_values($config->hosts);
+        }
+
+        $choices = ['all' => 'All hosts'];
+        foreach ($config->hosts as $host) {
+            $choices[$host->name] = sprintf('%s (%s)', $host->name, $host->ssh);
+        }
+        $answer = (array) $io->askQuestion(NumberedChoice::multiple('Hosts (numbers or names, comma separated)', $choices, 'all'));
+
+        return in_array('all', $answer, true)
+            ? array_values($config->hosts)
+            : array_map(fn ($name) => $config->host((string) $name), $answer);
+    }
+
+    /**
      * The deployed release and commit on the host, shown and recorded in the manifest; null when it cannot be read.
      */
     protected function readRevision(Host $host, SymfonyStyle $io): ?Revision

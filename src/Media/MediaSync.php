@@ -79,6 +79,35 @@ final class MediaSync
     }
 
     /**
+     * The absolute media directory in the project. A symlink in the project, such as one committed in a repository,
+     * may not lead rsync (and --delete) outside the project.
+     */
+    public static function targetDir(ProjectConfig $config): string
+    {
+        $dir = $config->rootDir . '/' . self::target($config);
+        $root = realpath($config->rootDir) ?: $config->rootDir;
+
+        // The directory itself, or its nearest existing parent, with every symlink resolved
+        $existing = $dir;
+        while (!file_exists($existing) && !is_link($existing) && dirname($existing) !== $existing) {
+            $existing = dirname($existing);
+        }
+        $resolved = realpath($existing);
+
+        if ($resolved === false || ($resolved !== $root && !str_starts_with($resolved . '/', $root . '/'))) {
+            throw new ConfigException(sprintf(
+                '%s leads outside the project, to %s, through a symlink. magesync writes media only inside the project:'
+                . ' remove the symlink or set media.target in %s.',
+                $dir,
+                $resolved === false ? 'a path that does not exist' : $resolved,
+                ProjectConfig::FILE_NAME
+            ));
+        }
+
+        return $dir;
+    }
+
+    /**
      * The media directory in the project, relative to its root: media.target, or pub/media of the Magento root.
      */
     public static function target(ProjectConfig $config): string

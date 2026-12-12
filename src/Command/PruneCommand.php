@@ -16,7 +16,7 @@ final class PruneCommand extends ProjectCommand
     protected function configure(): void
     {
         $this
-            ->addArgument('host', InputArgument::OPTIONAL, 'Host from .magesync.yml; all hosts when not passed')
+            ->addArgument('host', InputArgument::OPTIONAL, 'Host from .magesync.yml; asked when there are several, all hosts without a terminal')
             ->addOption('keep', 'k', InputOption::VALUE_REQUIRED, 'Snapshots to keep per host, of logs and of databases; default: keep and db.keep in .magesync.yml')
             ->addOption('yes', 'y', InputOption::VALUE_NONE, 'Remove without asking');
     }
@@ -32,9 +32,7 @@ final class PruneCommand extends ProjectCommand
         }
         $keep = ['logs' => $keepOption ?? $config->keep, 'db' => $keepOption ?? $config->db->keep];
 
-        $hosts = $input->getArgument('host') !== null
-            ? [$config->host((string) $input->getArgument('host'))]
-            : array_values($config->hosts);
+        $hosts = $this->chooseHosts($config, $input, $io);
 
         $stores = [];
         $rows = [];

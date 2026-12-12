@@ -349,6 +349,21 @@ class LogsTest extends TestCase
         $this->assertStringContainsString('already approved', $trust->getDisplay(), 'a config made by init is approved');
     }
 
+    public function testInitOffersAllPresets(): void
+    {
+        unlink($this->project . '/.magesync.yml');
+
+        $tester = $this->command('init');
+        $tester->setInputs(['production', 'app@shop.example', '~/shop/current', '0']);
+        $this->assertSame(0, $tester->execute([]), $tester->getDisplay());
+
+        $this->assertStringContainsString('[0] All of the below', $tester->getDisplay());
+        $config = (string) file_get_contents($this->project . '/.magesync.yml');
+        foreach (['magento', 'magento-reports', 'nginx', 'hypernode-incidents', 'server-nginx'] as $preset) {
+            $this->assertStringContainsString('- ' . $preset, $config);
+        }
+    }
+
     public function testPruneAsksOrNeedsYes(): void
     {
         $this->trust();
@@ -362,6 +377,40 @@ class LogsTest extends TestCase
 
         $this->assertSame(0, $prune->execute(['--keep' => '1', '--yes' => true], ['interactive' => false]));
         $this->assertCount(1, $this->snapshots());
+    }
+
+    public function testSnapshotsAndPruneAskTheHostsInATerminal(): void
+    {
+        $this->writeConfig(1, ['acceptance' => ['ssh' => 'app@shopacc', 'app_path' => '~/shop/current']]);
+        $this->trust();
+        foreach (['production', 'acceptance'] as $host) {
+            $tester = $this->command('logs');
+            $this->assertSame(0, $tester->execute(['host' => $host], ['interactive' => false]), $tester->getDisplay());
+        }
+
+        $snapshots = $this->command('snapshots');
+        $snapshots->setInputs(['2']);
+        $this->assertSame(0, $snapshots->execute([]));
+        $this->assertStringContainsString('[0] All hosts', $snapshots->getDisplay());
+        $this->assertStringContainsString('[2] acceptance (app@shopacc)', $snapshots->getDisplay());
+        $this->assertMatchesRegularExpression('/^\s+acceptance\s+logs/m', $snapshots->getDisplay());
+        $this->assertDoesNotMatchRegularExpression('/^\s+production\s+logs/m', $snapshots->getDisplay(), 'only the chosen host');
+
+        $snapshots = $this->command('snapshots');
+        $snapshots->setInputs(['']);
+        $this->assertSame(0, $snapshots->execute([]));
+        $this->assertMatchesRegularExpression('/^\s+production\s+logs/m', $snapshots->getDisplay(), 'Enter for all hosts');
+        $this->assertMatchesRegularExpression('/^\s+acceptance\s+logs/m', $snapshots->getDisplay());
+
+        $snapshots = $this->command('snapshots');
+        $this->assertSame(0, $snapshots->execute([], ['interactive' => false]));
+        $this->assertStringNotContainsString('All hosts', $snapshots->getDisplay(), 'all hosts without asking, without a terminal');
+
+        $prune = $this->command('prune');
+        $prune->setInputs(['production', 'yes']);
+        $this->assertSame(0, $prune->execute(['--keep' => '0']), $prune->getDisplay());
+        $this->assertSame([], glob($this->project . '/magesync/logs/production/2*'));
+        $this->assertCount(1, glob($this->project . '/magesync/logs/acceptance/2*'), 'the other host is not touched');
     }
 
     private function setEnv(string $name, string $value): void

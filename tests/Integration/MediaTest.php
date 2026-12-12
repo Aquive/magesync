@@ -175,6 +175,23 @@ class MediaTest extends TestCase
         $this->command('media')->execute(['host' => 'production'], ['interactive' => false]);
     }
 
+    public function testRefusesAMediaDirectoryThatLeadsOutsideTheProject(): void
+    {
+        mkdir($this->base . '/outside');
+        file_put_contents($this->base . '/outside/keep.txt', 'not yours to delete');
+        mkdir($this->project . '/pub');
+        symlink($this->base . '/outside', $this->project . '/pub/media');
+        $this->trust();
+
+        try {
+            $this->command('media')->execute(['host' => 'production', '--delete' => true], ['interactive' => false]);
+            $this->fail('A symlink out of the project must stop the pull');
+        } catch (\Magesync\Config\ConfigException $exception) {
+            $this->assertStringContainsString('leads outside the project', $exception->getMessage());
+        }
+        $this->assertSame(['keep.txt'], array_values(array_diff(scandir($this->base . '/outside'), ['.', '..'])));
+    }
+
     public function testDryRunShowsTheCommand(): void
     {
         $this->trust();

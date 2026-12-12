@@ -179,13 +179,14 @@ final class InitCommand extends Command
         }
 
         $available = $this->services->presets->all();
-        $question = NumberedChoice::multiple(
-            'Log presets (numbers or names, comma separated)',
-            array_map(fn ($preset) => sprintf('%s: %s', $preset['label'], $preset['description']), $available),
-            implode(',', $detected)
-        );
+        $choices = array_map(fn ($preset) => sprintf('%s: %s', $preset['label'], $preset['description']), $available);
+        // An own preset named "all" is still chosen by its number
+        $choices = (isset($choices['all']) ? [] : ['all' => 'All of the below']) + $choices;
+        $question = NumberedChoice::multiple('Log presets (numbers or names, comma separated)', $choices, implode(',', $detected));
 
-        return (array) $io->askQuestion($question);
+        $answer = (array) $io->askQuestion($question);
+
+        return in_array('all', $answer, true) && !isset($available['all']) ? array_keys($available) : $answer;
     }
 
     private function askOption(InputInterface $input, SymfonyStyle $io, string $option, string $question, ?string $default = null): ?string
